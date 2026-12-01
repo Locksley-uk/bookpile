@@ -1045,6 +1045,18 @@ body.reading #tour-pill { display: none; }
 /* adult covers are cut without their genre band, which makes them 3:4 */
 .cover:not(.kids-cover) { aspect-ratio: 3 / 4; }
 
+/* header: the Feedback button and the account menu share one height and one centre line in every browser
+   (Safari lays out &lt;details&gt;/&lt;summary&gt; differently, so nothing here relies on flex inside &lt;summary&gt; alone) */
+.bar .me { align-items: center; }
+.bar .me &gt; * { align-self: center; }
+.fb-head, .account-menu &gt; summary { height: 36px; min-height: 36px; box-sizing: border-box; margin: 0; padding-top: 0; padding-bottom: 0; line-height: 34px; }
+.fb-head { display: inline-flex; align-items: center; }
+.account-menu { display: block; height: 36px; margin: 0; padding: 0; }
+.account-menu &gt; summary { display: flex; align-items: center; }
+.account-menu &gt; summary::-webkit-details-marker { display: none; }
+.account-menu &gt; summary .avatar { flex: none; vertical-align: middle; }
+.account-menu &gt; summary .me-name { line-height: 1.2; }
+
 &lt;/style&gt;
 &lt;/head&gt;
 &lt;body&gt;
