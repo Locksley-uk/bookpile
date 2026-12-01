@@ -45,6 +45,8 @@ Every demo grown-up's password is `bookpile`, and the sign-in page lists the dem
 
 - **Continue reading.** Bookpile remembers the last chapter you opened in each book and shows a "Continue reading" row on the home page and in your library. Opening a chapter also counts towards your reading streak.
 - **Reading settings.** In the reader: bigger or smaller text, wider spacing, an easy-read font (Atkinson Hyperlegible) and a night mode. They are remembered in your browser.
+- **Read aloud.** "Read aloud" (for young readers, "Read to me") reads the chapter in the device's own voice, a sentence at a time, highlighting the sentence and, where the voice supports it, the word. In book view the pages turn by themselves. Choose the speed and the voice; they are remembered. Pause, or press Escape to stop. It uses the browser's built-in speech (Web Speech API), so nothing is sent anywhere, and the voices on offer depend on the device.
+- **On phones** there is a tab bar at the bottom, reading fills the screen, and the site can be added to the home screen as an app.
 - **Ongoing series.** Authors can mark a book as ongoing and schedule chapters for a future date. Scheduled chapters show as "coming soon" and can't be read or bought until they are out. Readers can follow a series or an author, and get a message in their inbox when a new chapter comes out.
 - **Reviews.** Adults write reviews; friends' reviews are shown first. Young readers pick a reaction ("Loved it!", "So funny") instead of writing, and only see other young readers' reactions.
 - **Wishlists and gifts.** Add books you'd like to your wishlist; friends can see it and give you a book from it. Adults can give a book to an adult friend, or a children's book to their own child, with a message.

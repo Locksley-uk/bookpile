@@ -48,7 +48,7 @@
 
   // Reading settings are a per-reader convenience, kept in this browser only.
   const READER_KEY = 'bookpile.reader';
-  const readerPrefs = { size: 1, spacing: 'normal', font: 'book', night: false, view: 'book' };
+  const readerPrefs = { size: 1, spacing: 'normal', font: 'book', night: false, view: 'book', raRate: 1, raVoice: '' };
   try {
     Object.assign(readerPrefs, JSON.parse(localStorage.getItem(READER_KEY) || '{}'));
   } catch (e) {
@@ -251,6 +251,7 @@
     const bookEl = main.querySelector('#book');
     if (bookEl) mountBook(bookEl);
     else bk = null;
+    raAfterRender(page, a);
     const title = main.querySelector('h1')?.textContent;
     document.title = title ? `${title} · Bookpile` : 'Bookpile';
   }
@@ -590,10 +591,10 @@
     const tools = isPhone() ? `<details class="reader-settings" ${ui.settingsOpen ? 'open' : ''}><summary class="btn small ghost" aria-label="Reading settings">Aa<span class="sr"> reading settings</span></summary>${toolsOpen}</details>` : toolsOpen;
     const finished = S.shelfOf(u.id, b.id) === 'finished';
     if (p.view !== 'scroll') return bookReader(u, b, c, i, ids, tools);
-    return `<article class="reader${p.night ? ' night' : ''}${p.font === 'easy' ? ' easy' : ''}${p.spacing === 'wide' ? ' wide' : ''}" style="--reader-size:${p.size}">
+    return `<article class="reader${RA.on ? ' ra-on' : ''}${p.night ? ' night' : ''}${p.font === 'easy' ? ' easy' : ''}${p.spacing === 'wide' ? ' wide' : ''}" style="--reader-size:${p.size}">
       <p class="eyebrow"><a href="#/book/${b.id}">${esc(b.title)}</a> · Chapter ${i + 1} of ${ids.length}${S.upcomingChapters(b.id).length ? ' so far' : ''}</p>
       <h1>${esc(c.title)}</h1>
-      ${has ? tools : ''}
+      ${has ? `<div class="scroll-tools">${raStartButton(u)}${tools}</div><div id="ra-slot" class="ra-float">${raBar()}</div>` : ''}
       ${
         has
           ? `${childListen(u, c)}<div class="prose">${paras(c.content)}</div>
@@ -665,10 +666,10 @@
   let bk = null; // the mounted book: { el, stage, pages, idx, spread, busy, bookId, ch }
   function bookReader(u, b, c, i, ids, tools) {
     const p = readerPrefs;
-    return `<article class="reader book-mode${p.night ? ' night' : ''}${p.font === 'easy' ? ' easy' : ''}${p.spacing === 'wide' ? ' wide' : ''}" style="--reader-size:${p.size}">
+    return `<article class="reader book-mode${RA.on ? ' ra-on' : ''}${p.night ? ' night' : ''}${p.font === 'easy' ? ' easy' : ''}${p.spacing === 'wide' ? ' wide' : ''}" style="--reader-size:${p.size}">
       <div class="book-top">
         <p class="eyebrow"><a href="#/book/${b.id}" class="back-link">${isPhone() ? '‹ ' : ''}${esc(b.title)}</a> · <span id="book-where">Chapter ${i + 1} of ${ids.length}</span></p>
-        ${tools}
+        <div class="book-top-tools">${raStartButton(u)}${tools}</div>
       </div>
       ${childListen(u, c)}
       <div class="book" id="book" data-book="${b.id}" data-start="${c.id}" tabindex="0" role="region" aria-roledescription="book" aria-label="${esc(b.title)}. Use the left and right arrow keys to turn the pages.">
@@ -681,6 +682,7 @@
         <button class="btn ghost" data-action="page" data-dir="1" aria-label="Next page">Next ›</button>
       </div>
       <p class="muted small book-hint">${isPhone() ? 'Swipe or tap either side to turn the page.' : 'Turn pages with the arrow keys, by clicking either side of the book, or by swiping.'}</p>
+      <div id="ra-slot">${raBar()}</div>
       <div id="book-below">${familyPanel(u, b, c)}</div>
     </article>`;
   }
@@ -775,6 +777,7 @@
       ? `<div class="page left">${pageHtml(bk.idx)}</div><div class="page right">${pageHtml(bk.idx + 1)}</div>`
       : `<div class="page single">${pageHtml(bk.idx)}</div>`;
     afterTurn();
+    raOnPage();
   }
 
   function mountBook(el) {
@@ -890,6 +893,250 @@
     const below = document.getElementById('book-below');
     if (below) below.innerHTML = familyPanel(u, b, c);
   }
+  // ---------- read aloud ----------
+  // The device's own voices read the chapter, a sentence at a time, with the
+  // sentence (and, where the voice reports it, the word) highlighted. In book
+  // view the pages turn by themselves.
+  const RA = { on: false, paused: false, view: null, bookId: null, page: -1, i: 0, segs: [], token: 0, ended: '' };
+  const speech = () => window.speechSynthesis;
+  const canSpeak = () => !!speech() && typeof window.SpeechSynthesisUtterance === 'function';
+  const hl = (name, range) => {
+    if (!window.CSS?.highlights || typeof window.Highlight !== 'function') return;
+    if (range) CSS.highlights.set(name, new Highlight(range));
+    else CSS.highlights.delete(name);
+  };
+  function raVoices() {
+    if (!canSpeak()) return [];
+    const all = speech().getVoices() || [];
+    const en = all.filter((v) => /^en/i.test(v.lang));
+    return (en.length ? en : all).slice().sort((a, b) => (b.lang === 'en-GB') - (a.lang === 'en-GB') || a.name.localeCompare(b.name));
+  }
+  if (canSpeak()) speech().addEventListener?.('voiceschanged', () => RA.on && raUpdateBar());
+
+  function raStartButton(u) {
+    if (!canSpeak() || RA.on) return '';
+    const kid = S.isChild(u);
+    return `<button class="btn small ra-start${kid ? ' kid' : ''}" data-action="ra-start"><svg class="ra-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6"/><path d="M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>${kid ? 'Read to me' : 'Read aloud'}</button>`;
+  }
+  function raBar() {
+    if (!RA.on) return '';
+    const book = RA.view === 'book';
+    const rates = [[0.75, 'Slower'], [0.9, 'Gentle'], [1, 'Normal'], [1.2, 'Faster'], [1.5, 'Fast']];
+    const voices = raVoices();
+    const status = RA.ended || (RA.paused ? 'Paused' : book && bk ? `Reading page ${bk.idx || 'title'}` : 'Reading');
+    return `<div class="ra-bar" role="group" aria-label="Read aloud">
+      ${book ? '<button class="btn small ghost ra-turn" data-action="page" data-dir="-1" aria-label="Previous page">‹</button>' : ''}
+      <button class="btn small ra-play" data-action="ra-toggle" aria-label="${RA.paused || RA.ended ? 'Play' : 'Pause'}">${RA.paused || RA.ended ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10-6.5z" fill="currentColor"/></svg>' : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5.5h3.5v13H7zM13.5 5.5H17v13h-3.5z" fill="currentColor"/></svg>'}</button>
+      <span class="ra-status small" aria-live="polite">${status}</span>
+      <label class="ra-field"><span class="sr">Speed</span><select data-change="ra-rate">${rates.map(([v, l]) => `<option value="${v}" ${Number(readerPrefs.raRate) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      ${voices.length > 1 ? `<label class="ra-field ra-voice"><span class="sr">Voice</span><select data-change="ra-voice"><option value="">Default voice</option>${voices.map((v) => `<option value="${esc(v.name)}" ${readerPrefs.raVoice === v.name ? 'selected' : ''}>${esc(v.name.replace(/^(Microsoft|Google)\s+/, '').replace(/\s+Online.*$/, ''))}</option>`).join('')}</select></label>` : ''}
+      ${book ? '<button class="btn small ghost ra-turn" data-action="page" data-dir="1" aria-label="Next page">›</button>' : ''}
+      <button class="btn small ghost ra-stop" data-action="ra-stop" aria-label="Stop reading aloud"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+    </div>`;
+  }
+  function raUpdateBar() {
+    const slot = document.getElementById('ra-slot');
+    if (slot) slot.innerHTML = raBar();
+    const art = main.querySelector('.reader');
+    art?.classList.toggle('ra-on', RA.on);
+    main.querySelectorAll('.ra-start').forEach((b) => { b.hidden = RA.on; });
+    if (!RA.on && art && !art.querySelector('.ra-start')) {
+      const host = art.querySelector('.book-top-tools, .scroll-tools');
+      host?.insertAdjacentHTML('afterbegin', raStartButton(S.me()));
+    }
+  }
+
+  /** Sentences in an element, each with a Range over the text on screen. */
+  function sentencesIn(el, prefix = '') {
+    const nodes = [];
+    let full = '';
+    const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    while (w.nextNode()) {
+      if (full && !/\s$/.test(full)) full += ' ';
+      nodes.push({ n: w.currentNode, start: full.length });
+      full += w.currentNode.data;
+    }
+    if (!nodes.length) return [];
+    const at = (off) => {
+      for (const x of nodes) {
+        if (off < x.start) return [x.n, 0];
+        if (off <= x.start + x.n.data.length) return [x.n, off - x.start];
+      }
+      const l = nodes[nodes.length - 1].n;
+      return [l, l.data.length];
+    };
+    const mk = (a, b) => {
+      try {
+        const r = document.createRange();
+        r.setStart(...at(a));
+        r.setEnd(...at(b));
+        return r;
+      } catch (e) {
+        return null;
+      }
+    };
+    const out = [];
+    const re = /[^.!?…]+(?:[.!?…]+["'”’)\]]*)?\s*/g;
+    let m;
+    while ((m = re.exec(full))) {
+      const a = m.index + (m[0].length - m[0].trimStart().length);
+      const b = m.index + m[0].trimEnd().length;
+      if (b <= a) continue;
+      const last = out[out.length - 1];
+      // "L. Blake", "Mr. Fox": an initial or a title is not the end of a sentence
+      if (last && /(^|\s)([A-Z]|Mr|Mrs|Ms|Dr|St)\.$/.test(last.text)) {
+        last.text += full.slice(last.start + last.text.length - last.prefix, b);
+        continue;
+      }
+      out.push({ text: prefix + full.slice(a, b), prefix: prefix.length, start: a, full, mk });
+      prefix = '';
+    }
+    return out;
+  }
+  /** What to read now: the open pages of the book, or the chapter in scroll view. */
+  function raCollect() {
+    const roots = RA.view === 'book' && bk ? [...bk.stage.querySelectorAll(':scope > .page .page-body')] : [...main.querySelectorAll('.reader > h1, .reader .prose')];
+    const segs = [];
+    for (const root of roots) {
+      const els = root.matches('h1') ? [root] : [...root.querySelectorAll('.tp-title, .tp-author, h2.pg-chapter span, p, .pg-end-title')];
+      for (const el of els) {
+        if (el.closest('.pg-paywall, .actions') || el.querySelector('button, input, select')) continue;
+        if (el.matches('h2.pg-chapter span')) {
+          segs.push(...sentencesIn(el).map((x) => ({ ...x, text: `${x.text}.` })));
+          const title = el.nextSibling;
+          if (title?.nodeType === 3 && title.data.trim()) {
+            const r = document.createRange();
+            r.selectNodeContents(title);
+            segs.push({ text: title.data.trim(), prefix: 0, start: 0, full: title.data, mk: () => r, range: r });
+          }
+          continue;
+        }
+        segs.push(...sentencesIn(el, el.matches('.tp-author') ? 'by ' : ''));
+      }
+    }
+    return segs.map((x) => ({ ...x, range: x.range || x.mk(x.start, x.start + x.text.length - x.prefix) }));
+  }
+  function raHighlight() {
+    const seg = RA.segs[RA.i];
+    hl('ra-sentence', RA.on && seg ? seg.range : null);
+    hl('ra-word', null);
+    if (!seg?.range || RA.view === 'book') return;
+    const r = seg.range.getBoundingClientRect();
+    if (r.top < 90 || r.bottom > window.innerHeight - 110) {
+      const y = window.scrollY + r.top - window.innerHeight / 3;
+      window.scrollTo({ top: y, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    }
+  }
+  function raSpeak() {
+    const token = ++RA.token;
+    speech().cancel();
+    if (!RA.on || RA.paused) return;
+    const seg = RA.segs[RA.i];
+    if (!seg) return raNext();
+    raHighlight();
+    const ut = new SpeechSynthesisUtterance(seg.text);
+    ut.lang = 'en-GB';
+    ut.rate = Number(readerPrefs.raRate) || 1;
+    const v = raVoices().find((x) => x.name === readerPrefs.raVoice);
+    if (v) { ut.voice = v; ut.lang = v.lang; }
+    ut.onboundary = (e) => {
+      if (token !== RA.token || e.name && e.name !== 'word') return;
+      const from = seg.start + e.charIndex - seg.prefix;
+      if (from < seg.start) return;
+      const len = e.charLength || (seg.full.slice(from).match(/^\S+/) || [''])[0].length;
+      hl('ra-word', len ? seg.mk(from, from + len) : null);
+    };
+    ut.onend = () => {
+      if (token !== RA.token) return;
+      RA.i += 1;
+      raSpeak();
+    };
+    ut.onerror = (e) => {
+      if (token !== RA.token || e.error === 'interrupted' || e.error === 'canceled') return;
+      RA.paused = true;
+      raUpdateBar();
+      toast('Reading aloud stopped. Press play to try again.', 'error');
+    };
+    speech().speak(ut);
+  }
+  /** Out of sentences: turn the page, or finish. */
+  function raNext() {
+    hl('ra-sentence', null);
+    hl('ra-word', null);
+    if (RA.view === 'book' && bk) {
+      const step = bk.spread ? 2 : 1;
+      const paywall = bk.stage.querySelector(':scope > .page .pg-paywall');
+      if (!paywall && bk.idx + step < bk.pages.length) return turnPage(1); // raOnPage carries on
+      RA.ended = paywall ? 'Buy the next chapter to keep listening' : 'The end';
+    } else {
+      RA.ended = 'End of the chapter';
+    }
+    RA.paused = true;
+    raUpdateBar();
+  }
+  /** The book has drawn a page: follow it, whether the reader or the voice turned it. */
+  function raOnPage() {
+    if (!RA.on || RA.view !== 'book' || !bk) return;
+    if (RA.bookId !== bk.bookId) return raStop();
+    if (bk.idx === RA.page) {
+      // the same page drawn again: find the sentence on the new page elements
+      RA.segs = raCollect();
+      raHighlight();
+      return;
+    }
+    RA.page = bk.idx;
+    RA.segs = raCollect();
+    RA.i = 0;
+    RA.ended = '';
+    raUpdateBar();
+    raSpeak();
+  }
+  function raAfterRender(page, id) {
+    if (!RA.on) return;
+    const c = page === 'read' && S.chapter(id);
+    if (!c || c.bookId !== RA.bookId || readerPrefs.view !== RA.view) return raStop();
+    if (RA.view === 'scroll') {
+      if (c.id !== RA.ch) return raStop();
+      RA.segs = raCollect();
+      raHighlight();
+    }
+  }
+  function raStart() {
+    if (!canSpeak()) return toast('This browser cannot read aloud.', 'error');
+    const c = S.chapter(parse().parts[1]);
+    Object.assign(RA, { on: true, paused: false, ended: '', view: readerPrefs.view === 'scroll' ? 'scroll' : 'book', bookId: c?.bookId, ch: c?.id, page: bk ? bk.idx : -1, i: 0 });
+    RA.segs = raCollect();
+    raUpdateBar();
+    document.querySelector('#ra-slot .ra-bar')?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    raSpeak();
+  }
+  function raStop() {
+    RA.token += 1;
+    Object.assign(RA, { on: false, paused: false, ended: '', segs: [], page: -1 });
+    if (canSpeak()) speech().cancel();
+    hl('ra-sentence', null);
+    hl('ra-word', null);
+    raUpdateBar();
+  }
+  function raToggle() {
+    if (!RA.on) return raStart();
+    if (RA.ended) {
+      // finished: start again from the top of the open page
+      RA.ended = '';
+      RA.paused = false;
+      RA.segs = raCollect();
+      RA.i = 0;
+    } else {
+      RA.paused = !RA.paused;
+    }
+    raUpdateBar();
+    if (RA.paused) {
+      RA.token += 1;
+      speech().cancel(); // resume starts the sentence again, which works in every browser
+      hl('ra-word', null);
+    } else raSpeak();
+  }
+
   let wasPhone = isPhone();
   window.addEventListener('resize', () => {
     if (isPhone() !== wasPhone) {
@@ -1995,6 +2242,9 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
     record: (d) => toggleRecording(d.child, d.ch),
     'delete-voice': (d) => confirmModal('Delete this recording?', '', 'Delete recording', () => S.deleteVoice(d.id)),
     page: (d) => turnPage(Number(d.dir)),
+    'ra-start': () => raStart(),
+    'ra-toggle': () => raToggle(),
+    'ra-stop': () => raStop(),
     'all-genres': () => {
       ui.allGenres = !ui.allGenres;
       render();
@@ -2196,6 +2446,13 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
         .catch((err) => toast(err.message, 'error'));
       return;
     }
+    if (el.dataset.change === 'ra-rate' || el.dataset.change === 'ra-voice') {
+      if (el.dataset.change === 'ra-rate') readerPrefs.raRate = Number(el.value);
+      else readerPrefs.raVoice = el.value;
+      saveReaderPrefs();
+      if (RA.on && !RA.paused) raSpeak(); // the new speed or voice, from this sentence
+      return;
+    }
     if (el.dataset.change === 'filter') {
       ui[el.dataset.key][el.dataset.section] = el.value;
       document.getElementById('results').innerHTML = catalogResults(el.dataset.section);
@@ -2236,6 +2493,7 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
       actions.pin({ key: e.key === 'Backspace' ? 'del' : e.key });
       return;
     }
+    if (RA.on && e.key === 'Escape' && modalRoot.hidden) raStop();
     if (bk && modalRoot.hidden && !e.target.closest('input, textarea, select, [contenteditable]') && !e.altKey && !e.metaKey && !e.ctrlKey) {
       if (['ArrowRight', 'PageDown'].includes(e.key) || (e.key === ' ' && e.target.closest('#book'))) { e.preventDefault(); turnPage(1); }
       if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); turnPage(-1); }

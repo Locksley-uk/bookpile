@@ -743,3 +743,35 @@ body.kids .login-mark { --moon: #f6b26b; --book: #ffffff; --star-c: #ffffff; }
 }
 @keyframes sheet-up { from { transform: translateY(40px); opacity: 0.4; } }
 @media (prefers-reduced-motion: reduce) { .modal { animation: none; } }
+
+/* read aloud */
+.book-top-tools, .scroll-tools { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; }
+.scroll-tools .reader-tools { margin-bottom: 18px; }
+.ra-start { gap: 7px; }
+.ra-start .ra-icon { width: 18px; height: 18px; }
+.ra-start.kid { font-size: 1rem; padding: 10px 18px; }
+.ra-start[hidden] { display: none; }
+::highlight(ra-sentence) { background-color: color-mix(in srgb, var(--accent) 22%, transparent); }
+::highlight(ra-word) { background-color: color-mix(in srgb, var(--accent) 55%, transparent); color: inherit; }
+.page ::highlight(ra-sentence) { background-color: rgba(201, 150, 52, 0.22); }
+.page ::highlight(ra-word) { background-color: rgba(201, 150, 52, 0.5); }
+.ra-bar { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px; margin: 16px auto 0; padding: 8px 10px; max-width: 640px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface, var(--card)); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25); }
+.ra-bar svg { width: 18px; height: 18px; }
+.ra-bar .ra-play { width: 42px; height: 42px; padding: 0; border-radius: 50%; justify-content: center; }
+.ra-bar .ra-turn { min-width: 40px; justify-content: center; font-size: 1.15rem; }
+.ra-bar .ra-stop { width: 38px; padding: 0; justify-content: center; }
+.ra-status { min-width: 7.5em; text-align: center; }
+.ra-field select { padding: 6px 10px; border-radius: 999px; max-width: 12em; }
+.reader.ra-on .book-controls, .reader.ra-on .book-hint { display: none; }
+.ra-float:not(:empty) { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); width: min(640px, calc(100% - 24px)); z-index: 30; }
+.ra-float .ra-bar { margin: 0 auto; }
+.reader.ra-on:not(.book-mode) { padding-bottom: 96px; }
+@media (max-width: 760px) {
+  .ra-bar { border-radius: 18px; gap: 6px; margin-top: 10px; padding: 6px 8px; }
+  .ra-bar { flex-wrap: nowrap; justify-content: space-between; }
+  .ra-bar .ra-turn { display: none; }
+  .ra-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .ra-field select { padding: 6px 8px; }
+  .ra-voice select { max-width: 8.5em; }
+  .book-top-tools { gap: 6px; }
+}
