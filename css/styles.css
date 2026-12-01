@@ -583,3 +583,81 @@ b.code { font-family: ui-monospace, 'SF Mono', Menlo, monospace; letter-spacing:
 .year-stats span { color: var(--hero-muted); font-size: 0.9rem; }
 .year-line { margin: 0; color: var(--hero-muted); display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline; }
 .year-line b { color: var(--hero-ink); font-size: 1.1rem; }
+
+/* ---------- the book: pages you turn ---------- */
+:root { --paper: #f6f0e3; --paper-ink: #2a2622; --paper-muted: #6f6556; --paper-edge: #e7dfcc; }
+body.kids { --paper: #ffffff; --paper-ink: #262a45; --paper-muted: #55587a; --paper-edge: #e7e4f3; }
+.reader.night { --paper: #1b1e33; --paper-ink: #e9e4d6; --paper-muted: #a9a8c6; --paper-edge: #2b2f4d; }
+.reader.book-mode { max-width: 1120px; }
+.reader.book-mode.night { background: transparent; padding: 0; }
+.book-top { max-width: 760px; margin: 0 auto; }
+.book { position: relative; margin: 6px auto 0; outline: none; touch-action: pan-y; user-select: none; }
+.book:focus-visible .book-stage { outline: 3px solid var(--accent); outline-offset: 8px; border-radius: 8px; }
+.book-stage { position: relative; margin: 0 auto; width: calc(var(--pw) * var(--n)); height: var(--ph); perspective: 2600px; cursor: pointer; }
+.book-stage::after { content: ''; position: absolute; inset: 8px -4px -10px; z-index: -1; border-radius: 10px; background: rgba(0, 0, 0, 0.35); filter: blur(14px); }
+.page { position: absolute; top: 0; width: var(--pw); height: var(--ph); background-color: var(--paper); color: var(--paper-ink); padding: 26px 30px 22px; display: flex; flex-direction: column; overflow: hidden; }
+.page.left { left: 0; border-radius: 6px 0 0 6px; background-image: linear-gradient(to left, rgba(0, 0, 0, 0.16), rgba(0, 0, 0, 0.03) 7%, transparent 14%); box-shadow: inset 3px 0 0 var(--paper-edge), -2px 0 0 var(--paper-edge), -4px 1px 0 color-mix(in srgb, var(--paper-edge) 70%, #000); }
+.page.right { left: var(--pw); border-radius: 0 6px 6px 0; background-image: linear-gradient(to right, rgba(0, 0, 0, 0.18), rgba(0, 0, 0, 0.03) 7%, transparent 14%); box-shadow: inset -3px 0 0 var(--paper-edge), 2px 0 0 var(--paper-edge), 4px 1px 0 color-mix(in srgb, var(--paper-edge) 70%, #000); }
+.page.single { left: 0; border-radius: 3px 8px 8px 3px; background-image: linear-gradient(to right, rgba(0, 0, 0, 0.12), transparent 6%); box-shadow: inset -3px 0 0 var(--paper-edge), 3px 1px 0 var(--paper-edge); }
+.page.measure { visibility: hidden; pointer-events: none; left: 0; z-index: -2; }
+.page-head, .page-foot { flex: 0 0 auto; height: 18px; font: 600 0.68rem/18px var(--body); letter-spacing: 0.1em; text-transform: uppercase; color: var(--paper-muted); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.page-foot { font-variant-numeric: oldstyle-nums; letter-spacing: 0.04em; font-family: 'Cormorant Garamond', Georgia, serif; font-size: 0.95rem; text-transform: none; }
+.page-body { flex: 1 1 auto; min-height: 0; overflow: hidden; padding: 8px 0 4px; font-family: 'Cormorant Garamond', Georgia, serif; font-size: calc(1.22rem * var(--reader-size, 1)); line-height: 1.5; text-align: justify; hyphens: auto; -webkit-hyphens: auto; }
+body.kids .page-body { font-family: 'Karla', system-ui, sans-serif; font-size: calc(1.18rem * var(--reader-size, 1)); line-height: 1.6; text-align: left; }
+.reader.easy .page-body { font-family: 'Atkinson Hyperlegible', Verdana, system-ui, sans-serif; font-size: calc(1.05rem * var(--reader-size, 1)); text-align: left; }
+.reader.wide .page-body { line-height: 1.95; }
+.page-body p { margin: 0; text-indent: 1.4em; }
+.page-body p.first, .page-body p.cont, .page-body h2 + p { text-indent: 0; }
+body.kids .page-body p { text-indent: 0; margin-bottom: 0.7em; }
+.page-body p.first::first-letter { font-size: 2.6em; float: left; line-height: 0.85; padding: 0.06em 0.08em 0 0; font-family: 'Cormorant Garamond', Georgia, serif; font-weight: 600; color: var(--paper-ink); }
+body.kids .page-body p.first::first-letter { font-size: 1em; float: none; padding: 0; font-family: inherit; font-weight: inherit; }
+.pg-chapter { font-family: 'Cormorant Garamond', Georgia, serif; font-style: italic; font-weight: 600; font-size: 1.6em; line-height: 1.15; margin: 1.4em 0 1em; text-align: center; color: var(--paper-ink); }
+.pg-chapter span { display: block; font: 600 0.42em var(--body); font-style: normal; letter-spacing: 0.14em; text-transform: uppercase; color: var(--paper-muted); margin-bottom: 0.6em; }
+body.kids .pg-chapter { font-family: 'Karla', system-ui, sans-serif; font-style: normal; font-weight: 700; }
+.title-page, .pg-end { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 10px; text-indent: 0; }
+.title-page p, .pg-end p { text-indent: 0; }
+.tp-title { font-family: 'Cormorant Garamond', Georgia, serif; font-style: italic; font-weight: 600; font-size: 2.1em; line-height: 1.1; }
+body.kids .tp-title { font-family: 'Karla', system-ui, sans-serif; font-style: normal; font-weight: 700; }
+.tp-author { font: 600 0.75rem var(--body); letter-spacing: 0.16em; text-transform: uppercase; color: var(--paper-muted); }
+.tp-mark { width: 56px; height: 56px; margin-top: 18px; --book: var(--paper); --book-line: var(--paper-ink); }
+.pg-end-title { font-family: 'Cormorant Garamond', Georgia, serif; font-style: italic; font-size: 1.8em; }
+.pg-paywall { margin-top: 1.2em; padding-top: 1em; border-top: 1px solid var(--paper-edge); text-align: center; text-indent: 0; font-family: var(--body); font-size: 0.95rem; }
+.pg-paywall p { text-indent: 0; }
+.pg-paywall .actions, .pg-end .actions { justify-content: center; }
+.page a { color: var(--paper-ink); }
+.page .rate-input button { color: color-mix(in srgb, var(--paper-muted) 80%, var(--paper)); }
+.page .rate-input button.on, .page .rate-input:hover button { color: #9e6f16; }
+.page .btn.ghost { color: var(--paper-ink); border-color: var(--paper-edge); }
+.page .btn:not(.ghost) { background: #262a45; border-color: #262a45; color: #f4f0e6; }
+body.kids .page .btn:not(.ghost) { background: #f6b26b; border-color: #f6b26b; color: #262a45; }
+.reader.night .page .btn:not(.ghost) { background: #efcf86; border-color: #efcf86; color: #1b1e33; }
+
+/* the turning leaf */
+.leaf { position: absolute; top: 0; width: var(--pw); height: var(--ph); transform-style: preserve-3d; transition: transform 0.75s cubic-bezier(0.45, 0.05, 0.25, 1); z-index: 4; pointer-events: none; }
+.leaf .face { position: absolute; left: 0; top: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.leaf .back { transform: rotateY(180deg); }
+.leaf .face::after { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.75s; }
+.leaf.from-right { left: var(--pw); transform-origin: left center; }
+.leaf.from-right.turned { transform: rotateY(-180deg); }
+.leaf.from-right .front::after { background: linear-gradient(to left, rgba(0, 0, 0, 0.28), transparent 60%); }
+.leaf.from-left { left: 0; transform-origin: right center; }
+.leaf.from-left.turned { transform: rotateY(180deg); }
+.leaf.from-left .front::after { background: linear-gradient(to right, rgba(0, 0, 0, 0.28), transparent 60%); }
+.leaf.turned .face::after { opacity: 1; }
+.leaf.single-next, .leaf.single-prev { left: 0; transform-origin: left center; }
+.leaf.single-next.turned { transform: rotateY(-180deg); }
+.leaf.single-prev { transform: rotateY(-180deg); }
+.leaf.single-prev.turned { transform: rotateY(0deg); }
+.leaf.single-next, .leaf.single-prev { transition-property: transform, opacity; }
+.leaf.single-next.turned { opacity: 0.2; }
+.page.blank { background-image: none; }
+.book.bump .book-stage { animation: bump 0.3s; }
+@keyframes bump { 30% { transform: translateX(-6px); } 70% { transform: translateX(4px); } }
+.book-controls { display: flex; justify-content: center; align-items: center; gap: 16px; margin-top: 18px; flex-wrap: wrap; }
+.book-hint { text-align: center; margin-top: 8px; }
+#book-below { max-width: 760px; margin: 0 auto; }
+@media (max-width: 560px) {
+  .page { padding: 18px 18px 14px; }
+  .page-body { font-size: calc(1.12rem * var(--reader-size, 1)); }
+}
+@media (prefers-reduced-motion: reduce) { .leaf { transition: none; } .book.bump .book-stage { animation: none; } }

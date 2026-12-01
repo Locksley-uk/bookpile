@@ -48,7 +48,7 @@
 
   // Reading settings are a per-reader convenience, kept in this browser only.
   const READER_KEY = 'bookpile.reader';
-  const readerPrefs = { size: 1, spacing: 'normal', font: 'book', night: false };
+  const readerPrefs = { size: 1, spacing: 'normal', font: 'book', night: false, view: 'book' };
   try {
     Object.assign(readerPrefs, JSON.parse(localStorage.getItem(READER_KEY) || '{}'));
   } catch (e) {
@@ -218,6 +218,9 @@
     headerEl.innerHTML = header(page || '', kids);
     headerEl.querySelector('nav a.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     main.innerHTML = view;
+    const bookEl = main.querySelector('#book');
+    if (bookEl) mountBook(bookEl);
+    else bk = null;
     const title = main.querySelector('h1')?.textContent;
     document.title = title ? `${title} · Bookpile` : 'Bookpile';
   }
@@ -534,8 +537,10 @@
         <button class="btn small ghost" data-action="reader" data-set="spacing" aria-pressed="${p.spacing === 'wide'}">Wider spacing</button>
         <button class="btn small ghost" data-action="reader" data-set="font" aria-pressed="${p.font === 'easy'}">Easy-read font</button>
         <button class="btn small ghost" data-action="reader" data-set="night" aria-pressed="${p.night}">Night mode</button>
+        <button class="btn small ghost" data-action="reader" data-set="view">${p.view === 'scroll' ? 'Book view' : 'Scroll view'}</button>
       </div>`;
     const finished = S.shelfOf(u.id, b.id) === 'finished';
+    if (p.view !== 'scroll') return bookReader(u, b, c, i, ids, tools);
     return `<article class="reader${p.night ? ' night' : ''}${p.font === 'easy' ? ' easy' : ''}${p.spacing === 'wide' ? ' wide' : ''}" style="--reader-size:${p.size}">
       <p class="eyebrow"><a href="#/book/${b.id}">${esc(b.title)}</a> · Chapter ${i + 1} of ${ids.length}${S.upcomingChapters(b.id).length ? ' so far' : ''}</p>
       <h1>${esc(c.title)}</h1>
@@ -606,6 +611,247 @@
       })
       .join('');
   }
+
+  // ---------- the book: pages you turn ----------
+  let bk = null; // the mounted book: { el, stage, pages, idx, spread, busy, bookId, ch }
+  function bookReader(u, b, c, i, ids, tools) {
+    const p = readerPrefs;
+    return `<article class="reader book-mode${p.night ? ' night' : ''}${p.font === 'easy' ? ' easy' : ''}${p.spacing === 'wide' ? ' wide' : ''}" style="--reader-size:${p.size}">
+      <div class="book-top">
+        <p class="eyebrow"><a href="#/book/${b.id}">${esc(b.title)}</a> · <span id="book-where">Chapter ${i + 1} of ${ids.length}</span></p>
+        ${tools}
+      </div>
+      ${childListen(u, c)}
+      <div class="book" id="book" data-book="${b.id}" data-start="${c.id}" tabindex="0" role="region" aria-roledescription="book" aria-label="${esc(b.title)}. Use the left and right arrow keys to turn the pages.">
+        <div class="book-stage"></div>
+        <div class="page measure" aria-hidden="true"><div class="page-head"></div><div class="page-body"></div><div class="page-foot"></div></div>
+      </div>
+      <div class="book-controls">
+        <button class="btn ghost" data-action="page" data-dir="-1" aria-label="Previous page">‹ Previous</button>
+        <span id="book-count" class="muted small" aria-live="polite"></span>
+        <button class="btn ghost" data-action="page" data-dir="1" aria-label="Next page">Next ›</button>
+      </div>
+      <p class="muted small book-hint">Turn pages with the arrow keys, by clicking either side of the book, or by swiping.</p>
+      <div id="book-below">${familyPanel(u, b, c)}</div>
+    </article>`;
+  }
+
+  /** Lay the readable chapters out on pages that fit the page size exactly. */
+  function paginate(u, b, measure) {
+    const list = S.chaptersFor(u, b.id);
+    const body = measure.querySelector('.page-body');
+    const pages = [{ title: true, chapterId: list[0]?.id, html: `<div class="title-page"><p class="tp-title">${esc(b.title)}</p><p class="tp-author">${esc(S.user(b.authorId)?.name || '')}</p><svg class="tp-mark" viewBox="0 0 64 64" aria-hidden="true"><use href="#mark"/></svg></div>` }];
+    let cur = [];
+    let curCh = null;
+    let starts = false;
+    const fits = (html) => {
+      body.innerHTML = html;
+      return body.scrollHeight <= body.clientHeight + 1;
+    };
+    const flush = () => {
+      if (cur.length) pages.push({ html: cur.join(''), chapterId: curCh, starts });
+      cur = [];
+      starts = false;
+    };
+    const para = (tokens, cont, firstPara) => `<p class="${cont ? 'cont' : firstPara ? 'first' : ''}">${esc(tokens.join(' ')).replace(/\n/g, '<br>')}</p>`;
+    const add = (html) => {
+      if (fits(cur.join('') + html)) cur.push(html);
+      else { flush(); cur.push(html); }
+    };
+    for (const [ci, c] of list.entries()) {
+      const has = S.ownsChapter(u.id, c.id);
+      flush();
+      curCh = c.id;
+      starts = true;
+      cur.push(`<h2 class="pg-chapter"><span>Chapter ${ci + 1}</span>${esc(c.title)}</h2>`);
+      const ps = String(c.content).split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean);
+      for (const [j, text] of (has ? ps : ps.slice(0, 1)).entries()) {
+        let tokens = text.split(' ');
+        let cont = false;
+        while (tokens.length) {
+          const whole = para(tokens, cont, j === 0);
+          if (fits(cur.join('') + whole)) { cur.push(whole); break; }
+          // split the paragraph: the most words that still fit on this page
+          let lo = 0;
+          let hi = tokens.length - 1;
+          while (lo < hi) {
+            const mid = Math.ceil((lo + hi) / 2);
+            if (fits(cur.join('') + para(tokens.slice(0, mid), cont, j === 0))) lo = mid;
+            else hi = mid - 1;
+          }
+          if (lo === 0) {
+            if (!cur.length) { cur.push(whole); break; } // a page cannot hold even one word: keep going
+            flush();
+            continue;
+          }
+          cur.push(para(tokens.slice(0, lo), cont, j === 0));
+          tokens = tokens.slice(lo);
+          cont = true;
+          flush();
+        }
+      }
+      if (!has) {
+        add(`<div class="pg-paywall"><p>${paywallText(u, c)}</p><div class="actions">${buyButton('chapter', c.id, 'Buy chapter')}${!S.ownsBook(u.id, b.id) ? buyButton('book', b.id, 'Buy full book') : ''}</div></div>`);
+        flush();
+        return pages;
+      }
+    }
+    flush();
+    // the last page: the end of the book (or of what has come out so far)
+    const finished = S.shelfOf(u.id, b.id) === 'finished';
+    const more = S.upcomingChapters(b.id).length || b.ongoing;
+    pages.push({
+      end: true,
+      chapterId: list[list.length - 1]?.id,
+      html: `<div class="pg-end"><svg class="tp-mark" viewBox="0 0 64 64" aria-hidden="true"><use href="#mark"/></svg><p class="pg-end-title">${more ? 'To be continued' : 'The end'}</p>
+        ${more ? `<p class="small">More chapters are on the way.${S.follows(u.id, 'book', b.id) ? " We'll tell you when they come out." : ''}</p>${S.follows(u.id, 'book', b.id) ? '' : `<p><button class="btn small" data-action="follow" data-kind="book" data-id="${b.id}">Tell me about new chapters</button></p>`}` : ''}
+        ${!finished && !more ? `<p><button class="btn small" data-action="shelf" data-book="${b.id}" data-shelf="finished">I've finished this book</button></p>` : ''}
+        ${S.isChild(u) ? `<p class="small">Tell your friends how it felt on the <a href="#/book/${b.id}">book page</a>.</p>` : `<p>${rateInput('book', b.id, 'Rate this book')}</p><p><button class="btn small ghost" data-action="recommend" data-kind="book" data-id="${b.id}">Recommend it</button></p>`}</div>`,
+    });
+    return pages;
+  }
+
+  function pageHtml(i) {
+    const pg = bk.pages[i];
+    if (!pg) return '<div class="page-body"></div>';
+    const b = S.book(bk.bookId);
+    const head = pg.title || pg.starts || pg.end ? '' : i % 2 ? esc(S.chapter(pg.chapterId)?.title || '') : esc(b.title);
+    return `<div class="page-head">${head}</div><div class="page-body">${pg.html}</div><div class="page-foot">${pg.title ? '' : i}</div>`;
+  }
+  const sideClass = (i) => (bk.spread ? (i % 2 ? 'right' : 'left') : 'single');
+
+  function drawBook() {
+    const st = bk.stage;
+    st.innerHTML = bk.spread
+      ? `<div class="page left">${pageHtml(bk.idx)}</div><div class="page right">${pageHtml(bk.idx + 1)}</div>`
+      : `<div class="page single">${pageHtml(bk.idx)}</div>`;
+    afterTurn();
+  }
+
+  function mountBook(el) {
+    const u = S.me();
+    const bookId = el.dataset.book;
+    const startCh = el.dataset.start;
+    const keep = bk && bk.bookId === bookId ? bk : null;
+    const W = el.clientWidth;
+    const spread = W >= 860;
+    const ph = Math.round(Math.max(420, Math.min(window.innerHeight - 210, spread ? 700 : 640)));
+    const pw = Math.round(Math.min(spread ? W / 2 : W, ph * (spread ? 0.72 : 0.7)));
+    el.style.setProperty('--pw', `${pw}px`);
+    el.style.setProperty('--ph', `${ph}px`);
+    el.style.setProperty('--n', spread ? 2 : 1);
+    const measure = el.querySelector('.measure');
+    const build = () => {
+      const pages = paginate(u, S.book(bookId), measure);
+      let idx = pages.findIndex((pg) => pg.chapterId === startCh && (pg.starts || pg.title));
+      if (startCh === pages[1]?.chapterId) idx = spread ? 0 : 1; // first chapter: open on the title page spread
+      if (keep && keep.pages.length === pages.length && keep.spread === spread) idx = keep.idx; // same book after a refresh: stay on the page
+      if (idx < 0) idx = 0;
+      if (spread) idx -= idx % 2;
+      bk = { el, stage: el.querySelector('.book-stage'), pages, idx, spread, busy: false, bookId, ch: startCh, pw };
+      drawBook();
+    };
+    build();
+    // fonts can arrive after the first layout: lay the pages out again when they do
+    if (document.fonts && document.fonts.status !== 'loaded') document.fonts.ready.then(() => bk && bk.el === el && build());
+    // click either side of the book to turn; swipe on touch screens
+    const stage = el.querySelector('.book-stage');
+    let x0 = null;
+    stage.addEventListener('pointerdown', (e) => { x0 = e.clientX; });
+    stage.addEventListener('pointerup', (e) => {
+      if (x0 === null) return;
+      const dx = e.clientX - x0;
+      x0 = null;
+      if (e.target.closest('a, button, input, label, summary, audio, select')) return;
+      if (Math.abs(dx) > 40) return turnPage(dx < 0 ? 1 : -1);
+      const r = stage.getBoundingClientRect();
+      turnPage(e.clientX < r.left + r.width / 2 ? -1 : 1);
+    });
+  }
+
+  function turnPage(dir) {
+    if (!bk || bk.busy) return;
+    const step = bk.spread ? 2 : 1;
+    const target = bk.idx + dir * step;
+    if (target < 0 || target >= bk.pages.length) {
+      bk.el.classList.remove('bump');
+      void bk.el.offsetWidth;
+      bk.el.classList.add('bump');
+      return;
+    }
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      bk.idx = target;
+      return drawBook();
+    }
+    bk.busy = true;
+    const st = bk.stage;
+    const leaf = document.createElement('div');
+    if (bk.spread) {
+      if (dir > 0) {
+        leaf.className = 'leaf from-right';
+        leaf.innerHTML = `<div class="face front page right">${pageHtml(bk.idx + 1)}</div><div class="face back page left">${pageHtml(target)}</div>`;
+        st.querySelector('.page.right').innerHTML = pageHtml(target + 1);
+      } else {
+        leaf.className = 'leaf from-left';
+        leaf.innerHTML = `<div class="face front page left">${pageHtml(bk.idx)}</div><div class="face back page right">${pageHtml(target + 1)}</div>`;
+        st.querySelector('.page.left').innerHTML = pageHtml(target);
+      }
+    } else if (dir > 0) {
+      leaf.className = 'leaf single-next';
+      leaf.innerHTML = `<div class="face front page single">${pageHtml(bk.idx)}</div><div class="face back page single blank"></div>`;
+      st.querySelector('.page.single').innerHTML = pageHtml(target);
+    } else {
+      leaf.className = 'leaf single-prev';
+      leaf.innerHTML = `<div class="face front page single">${pageHtml(target)}</div><div class="face back page single blank"></div>`;
+    }
+    st.appendChild(leaf);
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      bk.idx = target;
+      bk.busy = false;
+      drawBook();
+    };
+    requestAnimationFrame(() => requestAnimationFrame(() => leaf.classList.add('turned')));
+    leaf.addEventListener('transitionend', finish, { once: true });
+    setTimeout(finish, 1000);
+  }
+
+  /** After a turn: page count, and keep reading progress on the chapter now open. */
+  function afterTurn() {
+    const last = Math.min(bk.pages.length - 1, bk.idx + (bk.spread ? 1 : 0));
+    const count = document.getElementById('book-count');
+    if (count) count.textContent = bk.spread && last > bk.idx ? `Pages ${bk.idx || 'title'}–${last} of ${bk.pages.length - 1}` : `Page ${bk.idx || 'title'} of ${bk.pages.length - 1}`;
+    const pg = bk.pages[last].end ? bk.pages[last] : bk.pages[last].chapterId ? bk.pages[last] : bk.pages[bk.idx];
+    const chId = pg?.chapterId;
+    if (!chId || chId === bk.ch) return;
+    bk.ch = chId;
+    const u = S.me();
+    const b = S.book(bk.bookId);
+    const c = S.chapter(chId);
+    if (S.ownsChapter(u.id, chId)) S.recordRead(chId);
+    history.replaceState(null, '', `#/read/${chId}`);
+    const ids = S.chaptersFor(u, b.id).map((x) => x.id);
+    const where = document.getElementById('book-where');
+    if (where) where.textContent = `Chapter ${ids.indexOf(chId) + 1} of ${ids.length}`;
+    const below = document.getElementById('book-below');
+    if (below) below.innerHTML = familyPanel(u, b, c);
+  }
+  // a new window size means a new page size: lay the book out again
+  let resizeTimer;
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      if (!bk || !document.body.contains(bk.el)) return;
+      const spread = bk.el.clientWidth >= 860;
+      if (spread !== bk.spread || Math.abs(bk.el.clientWidth - bk.pw * (bk.spread ? 2 : 1)) > 40) {
+        bk.el.dataset.start = bk.ch;
+        bk = null;
+        mountBook(document.getElementById('book'));
+      }
+    }, 200);
+  });
 
   // ---------- library ----------
   function library() {
@@ -1586,6 +1832,7 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
       if (d.set === 'spacing') p.spacing = p.spacing === 'wide' ? 'normal' : 'wide';
       if (d.set === 'font') p.font = p.font === 'easy' ? 'book' : 'easy';
       if (d.set === 'night') p.night = !p.night;
+      if (d.set === 'view') p.view = p.view === 'scroll' ? 'book' : 'scroll';
       saveReaderPrefs();
       render();
     },
@@ -1614,6 +1861,7 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
     }),
     record: (d) => toggleRecording(d.child, d.ch),
     'delete-voice': (d) => confirmModal('Delete this recording?', '', 'Delete recording', () => S.deleteVoice(d.id)),
+    page: (d) => turnPage(Number(d.dir)),
     'all-genres': () => {
       ui.allGenres = !ui.allGenres;
       render();
@@ -1786,6 +2034,10 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && !modalRoot.hidden) closeModal();
+    if (bk && modalRoot.hidden && !e.target.closest('input, textarea, select, [contenteditable]') && !e.altKey && !e.metaKey && !e.ctrlKey) {
+      if (['ArrowRight', 'PageDown'].includes(e.key) || (e.key === ' ' && e.target.closest('#book'))) { e.preventDefault(); turnPage(1); }
+      if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); turnPage(-1); }
+    }
   });
 
   document.addEventListener('submit', async (e) => {
