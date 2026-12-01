@@ -94,7 +94,7 @@
       ${cover(b)}
       <span class="bc-title">${esc(b.title)}</span>
       <span class="bc-author">${esc(S.user(b.authorId)?.name || '')}</span>
-      ${stars(r.avg, r.count)}
+      ${r.count ? stars(r.avg, r.count) : ''}
       <span class="bc-price">${money(b.price)}</span>${extra}
     </a>`;
   }
@@ -244,7 +244,7 @@
       </section>
       <section><h2>Top rated</h2>${grid(top)}</section>
       <section><h2>New</h2>${grid(fresh)}</section>
-      <section><h2>Free to start</h2><p class="muted">Free books, or books with a free first chapter.</p>${grid(free)}</section>`;
+      <section><h2>All books</h2><p class="muted">${plural(all.length, 'book')}. ${free.some((b) => b.price === 0) ? 'Every book has a free first chapter, and some are free to read in full.' : 'Every book has a free first chapter.'}</p>${grid([...all].sort((a, b) => a.title.replace(/^The /, '').localeCompare(b.title.replace(/^The /, ''))))}</section>`;
   }
   const heroMark = '<svg class="hero-mark" viewBox="0 0 64 64" aria-hidden="true"><use href="#mark"/></svg>';
   function catalogResults(section) {
@@ -265,7 +265,7 @@
 
   // ---------- book ----------
   function downloadButtons(kind, id) {
-    return `<span class="dl"><button class="btn small" data-action="download" data-kind="${kind}" data-id="${id}" data-format="epub">Download EPUB</button><button class="btn small ghost" data-action="download" data-kind="${kind}" data-id="${id}" data-format="txt">.txt</button></span>`;
+    return `<span class="dl"><button class="btn small${kind === 'chapter' ? ' ghost' : ''}" data-action="download" data-kind="${kind}" data-id="${id}" data-format="epub">Download EPUB</button><button class="btn small ghost" data-action="download" data-kind="${kind}" data-id="${id}" data-format="txt">.txt</button></span>`;
   }
   function buyButton(kind, id, label) {
     const u = S.me();
@@ -337,7 +337,7 @@
             .join('')}
         </ol>
       </section>
-      <section><h2>More by ${esc(author.name)}</h2>${grid(S.booksBy(author.id).filter((x) => x.id !== b.id && x.published && S.canSeeBook(u, x)), 'No other books yet.')}</section>
+      <section><h2>More by ${esc(author.name)}</h2>${grid(S.booksBy(author.id).filter((x) => x.id !== b.id && x.published && S.canSeeBook(u, x)).slice(0, 6), 'No other books yet.')}</section>
     </article>`;
   }
 

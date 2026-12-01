@@ -237,7 +237,7 @@ textarea { resize: vertical; }
 a.person:hover span { text-decoration: underline; }
 
 /* book page */
-.book-head { display: flex; gap: 32px; margin-bottom: 32px; }
+.book-head { display: flex; gap: 32px; margin-bottom: 32px; align-items: flex-start; }
 .book-info { flex: 1; min-width: 0; }
 .eyebrow { color: var(--muted); font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 600; }
 .eyebrow a { color: inherit; }
@@ -280,7 +280,7 @@ body.kids .prose { font-family: 'Karla', system-ui, sans-serif; font-size: 1.3re
 .count { background: var(--soft); border-radius: 999px; padding: 0 7px; font-size: 0.78rem; }
 .owned { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
 .owned li { display: flex; align-items: center; gap: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; flex-wrap: wrap; }
-.owned li > div { flex: 1; min-width: 160px; }
+.owned li > div:not(.cover) { flex: 1; min-width: 160px; }
 .owned a { color: var(--ink); }
 .chapter-group { margin-bottom: 14px; }
 ul.plain { margin: 0; padding-left: 18px; }
@@ -321,7 +321,7 @@ ul.plain { margin: 0; padding-left: 18px; }
 /* inbox */
 .recs, .requests { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 10px; }
 .recs li, .requests li { display: flex; gap: 12px; align-items: flex-start; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; }
-.recs li > div, .requests li > div { flex: 1; min-width: 0; }
+.recs li > div:not(.cover), .requests li > div:not(.cover) { flex: 1; min-width: 0; }
 .recs li p { margin: 0; }
 .recs li.unread { border-left: 4px solid var(--accent); }
 .requests li { align-items: center; flex-wrap: wrap; }
@@ -405,3 +405,18 @@ label.radio input { width: auto; }
 .cover.kids-cover { aspect-ratio: 4 / 3; }
 .cover.kids-cover.lg { width: 300px; }
 @media (max-width: 640px) { .cover.kids-cover.lg { width: 220px; } }
+
+/* Design review fixes */
+@media (max-width: 760px) {
+  nav[aria-label='Main'] { gap: 0; margin-inline: -6px; }
+  nav[aria-label='Main'] a { padding: 6px 8px; font-size: 0.9rem; }
+  /* genre filters: one row that scrolls sideways */
+  .toolbar .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -16px; padding-inline: 16px; padding-bottom: 2px; }
+  .toolbar .chips::-webkit-scrollbar { display: none; }
+  .chip { flex-shrink: 0; }
+}
+@media (max-width: 420px) {
+  nav[aria-label='Main'] { justify-content: space-between; margin-inline: -4px; }
+  nav[aria-label='Main'] a { padding: 6px 4px; font-size: 0.8rem; }
+  nav[aria-label='Main'] .badge { min-width: 16px; padding: 0 4px; font-size: 0.66rem; }
+}
