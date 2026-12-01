@@ -724,6 +724,81 @@ const Store = (() => {
     commit();
   }
   const togetherFor = (childId, chId) => (s.together || []).filter((t) => t.childId === childId && (!chId || t.chapterId === chId));
+  // ---------- book companions (an AI playing a character) ----------
+  // Grown-ups only. A companion knows a Bookpile book only as far as the
+  // reader has got; the conversation is kept in this browser.
+  /** The furthest chapter of a book this reader has opened (-1: none yet). */
+  function readUpTo(userId, bookId) {
+    const list = chaptersFor(user(userId), bookId).map((c) => c.id);
+    const opened = (s.readLog || []).filter((r) => r.userId === userId && r.bookId === bookId).map((r) => list.indexOf(r.chapterId));
+    const p = lib(userId).progress[bookId];
+    if (p) opened.push(list.indexOf(p.chapterId));
+    if (lib(userId).finished.includes(bookId)) opened.push(list.length - 1);
+    return Math.max(-1, ...opened);
+  }
+  const companionsOf = (userId) => Object.values(s.companions || {}).filter((c) => c.userId === userId).sort((a, b) => b.at - a.at);
+  const companion = (id) => (s.companions || {})[id];
+  /** Who may read a conversation: its owner, and a child's own grown-up. */
+  function canReadCompanion(id) {
+    const c = companion(id);
+    const u = me();
+    return !!c && !!u && (c.userId === u.id || user(c.userId)?.parentId === u.id);
+  }
+  const canUseHelper = (u) => !!u && (!isChild(u) || !!u.helperOn);
+  function mineCompanion(id) {
+    const c = companion(id);
+    if (!c || c.userId !== me()?.id) fail('That companion is not yours.');
+    return c;
+  }
+  function createCompanion({ bookId, bookTitle, bookAuthor, character, about, progress }) {
+    const u = me();
+    if (!u) fail('Sign in first.');
+    if (isChild(u) && !u.helperOn) fail('Ask your grown-up to switch on book friends for you.');
+    character = String(character || '').trim().slice(0, 60);
+    if (!character) fail('Enter the name of a character.');
+    const c = { id: uid('cp'), userId: u.id, character, about: String(about || '').trim().slice(0, 400), messages: [], at: now() };
+    if (bookId) {
+      const b = book(bookId);
+      if (!b || !canSeeBook(u, b) || (b.section === 'kids') !== isChild(u)) fail('Choose one of the books on Bookpile.');
+      c.bookId = b.id;
+    } else {
+      if (isChild(u)) fail('Pick one of your books.');
+      c.bookTitle = String(bookTitle || '').trim().slice(0, 100);
+      c.bookAuthor = String(bookAuthor || '').trim().slice(0, 80);
+      c.progress = String(progress || '').trim().slice(0, 100);
+      if (!c.bookTitle) fail('Enter the title of the novel.');
+    }
+    if (companionsOf(u.id).length >= 12) fail('There is room for 12 companions. Remove one first.');
+    (s.companions ||= {})[c.id] = c;
+    commit();
+    return c.id;
+  }
+  /** Add turns to a conversation; only the latest 40 are kept. */
+  function addCompanionMessages(id, msgs) {
+    const c = mineCompanion(id);
+    for (const m of msgs) c.messages.push({ role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content).slice(0, 4000), ...(m.hidden ? { hidden: true } : {}), at: now() });
+    if (c.messages.length > 40) c.messages.splice(0, c.messages.length - 40);
+    c.at = now();
+    commit();
+  }
+  function resetCompanion(id) {
+    mineCompanion(id).messages = [];
+    commit();
+  }
+  function deleteCompanion(id) {
+    mineCompanion(id);
+    delete s.companions[id];
+    commit();
+  }
+  /** The helper opens by itself once, on a grown-up's first sign-in. */
+  function firstHelperVisit() {
+    const u = me();
+    if (!canUseHelper(u) || u.helperSeen) return false;
+    u.helperSeen = true;
+    persist();
+    return true;
+  }
+
   function addVoice(childId, chId, audio, seconds) {
     const u = me();
     const c = user(childId);
@@ -984,7 +1059,7 @@ const Store = (() => {
     return isChild(u) ? [...list.filter((a) => a.childOnly), ...list.filter((a) => !a.childOnly)] : list;
   };
   const AGE_BANDS = { picture: 'Picture books (3 to 6)', early: 'Early readers (5 to 8)', middle: 'Middle grade (8 to 12)' };
-  function setChildSettings(childId, { allowance, approveFriends, ageBand }) {
+  function setChildSettings(childId, { allowance, approveFriends, ageBand, helperOn }) {
     const c = user(childId);
     if (!c || c.parentId !== me().id) fail('You can only change settings for your own children.');
     if (allowance !== undefined) {
@@ -993,6 +1068,7 @@ const Store = (() => {
       c.allowance = n;
     }
     if (approveFriends !== undefined) c.approveFriends = !!approveFriends;
+    if (helperOn !== undefined) c.helperOn = !!helperOn;
     if (ageBand !== undefined) c.ageBand = AGE_BANDS[ageBand] ? ageBand : null;
     commit();
   }
@@ -1208,6 +1284,7 @@ const Store = (() => {
     canDownload, freeAt, waitedFree, chapterCredit, bookPriceFor,
     lendTargets, lendBook, activeLoan, loanBy, borrowedBy,
     readTogether, togetherFor, addVoice, deleteVoice, voicesFor,
+    readUpTo, canReadCompanion, canUseHelper, companionsOf, companion, createCompanion, addCompanionMessages, resetCompanion, deleteCompanion, firstHelperVisit,
     inviteAuthor, answerVisit, visitingAuthor, visitsTo, hasChildren,
     createClass, joinClass, leaveClass, yearInReview,
     isAdmin, released, approved, chaptersFor, upcomingChapters, AGE_BANDS, REACTIONS,

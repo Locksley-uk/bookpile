@@ -779,3 +779,55 @@ body.kids .login-mark { --moon: #f6b26b; --book: #ffffff; --star-c: #ffffff; }
   .ra-voice select { max-width: 8.5em; }
   .book-top-tools { gap: 6px; }
 }
+
+/* book companions */
+.companions.narrow, .cp-chat { max-width: 720px; margin: 0 auto; }
+.welcome-helper { margin-bottom: 24px; border-color: var(--accent); }
+.welcome-helper h2 { margin-top: 0; }
+.seg { display: flex; gap: 8px; flex-wrap: wrap; }
+.cp-suggest { display: flex; flex-wrap: wrap; gap: 6px; margin: -4px 0 4px; }
+.cp-list { list-style: none; padding: 0; margin: 18px 0; display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+.cp-card { display: flex; gap: 14px; align-items: center; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); color: inherit; text-decoration: none; }
+.cp-card:hover { border-color: var(--accent); }
+.cp-card > span:last-child { display: grid; gap: 2px; min-width: 0; }
+.cp-last { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cp-face { position: relative; flex: none; width: 52px; height: 52px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: var(--accent); color: var(--accent-ink); font-family: 'Cormorant Garamond', Georgia, serif; font-size: 1.5rem; box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px var(--line); }
+.cp-face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 18%; }
+.cp-face b { position: relative; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45); color: #fff; }
+.cp-face.xs { width: 30px; height: 30px; font-size: 0.95rem; }
+.cp-face.lg { width: 68px; height: 68px; font-size: 2rem; }
+.cp-head { display: flex; gap: 16px; align-items: center; margin-bottom: 8px; }
+.cp-head h1 { margin: 0; }
+.cp-head .eyebrow { margin: 0 0 2px; }
+.cp-head > div { flex: 1; min-width: 0; }
+.cp-head p { margin: 2px 0 0; }
+.cp-more .menu { right: 0; left: auto; }
+.cp-more .menu button { display: block; width: 100%; text-align: left; background: none; border: 0; color: inherit; font: inherit; padding: 8px 12px; cursor: pointer; border-radius: 8px; }
+.cp-more .menu button:hover { background: var(--bg); }
+.cp-msgs { list-style: none; padding: 0; margin: 18px 0; display: grid; gap: 12px; }
+.msg { display: flex; gap: 10px; align-items: flex-end; }
+.msg.me { justify-content: flex-end; }
+.msg.sys { justify-content: center; }
+.bubble { max-width: min(560px, 82%); padding: 10px 14px; border-radius: 18px; line-height: 1.5; }
+.bubble p { margin: 0 0 8px; }
+.bubble p:last-child { margin: 0; }
+.msg.them .bubble { background: var(--surface); border: 1px solid var(--line); border-bottom-left-radius: 6px; font-family: 'Cormorant Garamond', Georgia, serif; font-size: 1.15rem; }
+.msg.me .bubble { background: var(--accent); color: var(--accent-ink); border-bottom-right-radius: 6px; }
+.cp-chat.kid .msg.them .bubble { font-family: 'Atkinson Hyperlegible', system-ui, sans-serif; font-size: 1.05rem; }
+.cp-book { font-weight: 700; }
+.typing { display: inline-flex; gap: 4px; padding: 4px 0; }
+.typing span { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); animation: typing 1.2s infinite ease-in-out; }
+.typing span:nth-child(2) { animation-delay: 0.15s; }
+.typing span:nth-child(3) { animation-delay: 0.3s; }
+@keyframes typing { 0%, 60%, 100% { opacity: 0.3; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) { .typing span { animation: none; opacity: 0.7; } }
+.cp-compose { position: sticky; bottom: 12px; display: flex; gap: 8px; align-items: flex-end; padding: 8px; border: 1px solid var(--line); border-radius: 22px; background: var(--surface); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25); }
+.cp-compose textarea { border: 0; background: transparent; resize: none; min-height: 40px; max-height: 160px; padding: 9px 10px; }
+.cp-compose textarea:focus { outline: none; }
+.cp-compose:focus-within { border-color: var(--accent); }
+@media (max-width: 760px) {
+  .cp-compose { bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
+  .cp-head { gap: 12px; }
+  .cp-face.lg { width: 52px; height: 52px; font-size: 1.5rem; }
+  .bubble { max-width: 86%; }
+}

@@ -163,6 +163,7 @@
     review: '<path d="M6 4h9l3 3v13H6z"/><path d="M9 13l2 2 4-4"/>',
     author: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
     'author/new': '<path d="M12 5v14M5 12h14"/>',
+    companion: '<path d="M5 6.5h14v9H10l-4 3.5v-3.5H5z"/><path d="M15.5 3.2l.5 1.2 1.2.5-1.2.5-.5 1.2-.5-1.2-1.2-.5 1.2-.5z"/>',
     profile: '<circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c.9-3.8 3.6-5.6 7-5.6s6.1 1.8 7 5.6"/>',
   };
   const icon = (key) => `<svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${ICONS[key] || ICONS[key.split('/')[0]] || ICONS['']}</svg>`;
@@ -228,6 +229,7 @@
       friends: () => friends(),
       group: () => groupPage(S.group(a)),
       inbox: () => inboxPage(),
+      companion: () => (kids = S.isChild(u), a === 'new' ? companionNew(parts[2]) : a ? companionChat(S.companion(a)) : companionsPage()),
       family: () => familyPage(),
       year: () => yearPage(),
       review: () => reviewPage(),
@@ -263,10 +265,10 @@
     const writing = S.mode() === 'author';
     const path = parse().parts.join('/');
     const links = child
-      ? [['', 'Home'], ['library', 'My books'], ['friends', 'Friends'], ['inbox', 'Inbox', unread]]
+      ? [['', 'Home'], ['library', 'My books'], ['friends', 'Friends'], ...(u.helperOn ? [['companion', 'Book friends']] : []), ['inbox', 'Inbox', unread]]
       : writing
         ? [['author', 'Dashboard'], ['author/new', 'New book'], ['inbox', 'Inbox', unread], [`profile/${u.id}`, 'Profile'], ['', 'Bookshop']]
-        : [['', 'Discover'], ['kids', "Children's"], ['library', 'Library'], ['friends', 'Friends'], ['inbox', 'Inbox', unread], ...(S.childrenOf(u.id).length ? [['family', 'Family']] : []), ...(S.isAdmin(u) ? [['review', 'Review', S.reviewQueue().length]] : [])];
+        : [['', 'Discover'], ['kids', "Children's"], ['library', 'Library'], ['friends', 'Friends'], ['inbox', 'Inbox', unread], ['companion', 'Companions'], ...(S.childrenOf(u.id).length ? [['family', 'Family']] : []), ...(S.isAdmin(u) ? [['review', 'Review', S.reviewQueue().length]] : [])];
     const isActive = (p) => (writing ? path === p || (p === 'author' && path.startsWith('author/book')) || (p === '' && !path) : page === p || (p === 'kids' && kids && !child && ['book', 'read', 'kids'].includes(page)));
     const nav = links.map(([p, label, n]) => `<a href="#/${p}" class="${isActive(p) ? 'active' : ''}">${label}${n ? ` <b class="badge">${n}</b>` : ''}</a>`).join('');
     // phones: a tab bar at the bottom; anything that does not fit is in the account menu
@@ -1542,12 +1544,221 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
               </div>
               <label>New PIN <small>Optional. ${first(c)} signs in with your email, their picture and a 4-number PIN.</small><input name="pin" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" placeholder="4 numbers"></label>
               <label class="radio"><input type="checkbox" name="approveFriends" ${c.approveFriends !== false ? 'checked' : ''}> Ask me before ${esc(c.name)} makes a new friend</label>
+              <label class="radio"><input type="checkbox" name="helperOn" ${c.helperOn ? 'checked' : ''}> Let ${esc(c.name)} chat with an AI book friend <small>A character from one of ${first(c)}'s books, run by Claude. It is told to be gentle and age-appropriate, to know the story only as far as ${first(c)} has read, and to ask for no personal details. You can read every chat below.</small></label>
+              ${S.companionsOf(c.id).length ? `<p class="small">Book friends: ${S.companionsOf(c.id).map((x) => `<a href="#/companion/${x.id}">${esc(x.character)}</a>`).join(', ')}</p>` : ''}
               <div class="actions"><button class="btn small">Save settings</button></div>
             </form>
           </article>`;
         })
         .join('')}</div>${addForm}`;
   }
+
+  // ---------- book companions ----------
+  // A character from a book, played by Claude through the viewer's own
+  // Claude account (the artifact `sample` capability). Without it (a plain
+  // copy of the site) the pages explain what is needed.
+  let sampleFn;
+  let sampleReady = false;
+  (window.claude?.use ? window.claude.use('sample') : Promise.resolve(null))
+    .catch(() => null)
+    .then((f) => {
+      sampleFn = f || null;
+      sampleReady = true;
+      if (parse().parts[0] === 'companion') render();
+    });
+  const chat = { busy: false, ctl: null, id: null, text: '', error: '' };
+  const helperName = (u) => (S.isChild(u) ? 'book friend' : 'companion');
+
+  function companionBook(c) {
+    if (c.bookId) {
+      const b = S.book(c.bookId);
+      return { b, title: b?.title || 'a book', author: S.user(b?.authorId)?.name || '' };
+    }
+    return { b: null, title: c.bookTitle, author: c.bookAuthor };
+  }
+  function companionFace(c, size = '') {
+    const { b } = companionBook(c);
+    return `<span class="cp-face ${size}" aria-hidden="true">${b?.image ? `<img src="${esc(b.image)}" alt="">` : `<b>${esc(c.character.slice(0, 1).toUpperCase())}</b>`}</span>`;
+  }
+  function sampleNote() {
+    if (!sampleReady) return '<p class="note">Connecting to Claude…</p>';
+    if (sampleFn) return '';
+    return `<p class="note">Companions are played by Claude. Open Bookpile inside Claude (the published link) to chat. You can still set one up here.</p>`;
+  }
+
+  function companionsPage() {
+    const u = S.me();
+    const kid = S.isChild(u);
+    if (!S.canUseHelper(u)) return blocked('Ask your grown-up to switch on book friends for you.');
+    const list = S.companionsOf(u.id);
+    const welcome = ui.helperWelcome;
+    ui.helperWelcome = false;
+    return `<section class="companions">
+      ${welcome ? `<div class="panel welcome-helper"><p class="eyebrow">Welcome to Bookpile</p><h2>${kid ? 'Meet a book friend' : 'Meet your reading companion'}</h2><p>${kid ? 'Pick a character from one of your books and chat with them about the story. They only know the story as far as you have read, so there are no surprises spoiled.' : 'Choose a character from a book you love and talk to them: about what has happened so far, what they make of the others, or what you should read next. They only know the story as far as you have read.'}</p><p class="actions"><a class="btn" href="#/companion/new">${kid ? 'Choose a book friend' : 'Set up a companion'}</a><a class="btn ghost" href="#/">Maybe later</a></p></div>` : ''}
+      <h1>${kid ? 'Book friends' : 'Book companions'}</h1>
+      <p class="lede">${kid ? 'Chat with a character from one of your books.' : 'Talk with a character from a novel you love. Played by Claude, and kept spoiler-free.'}</p>
+      ${sampleNote()}
+      ${list.length ? `<ul class="cp-list">${list.map((c) => { const bk_ = companionBook(c); const last = [...c.messages].reverse().find((m) => !m.hidden); return `<li><a class="cp-card" href="#/companion/${c.id}">${companionFace(c)}<span><b>${esc(c.character)}</b><span class="muted small">${esc(bk_.title)}${bk_.author ? ` · ${esc(bk_.author)}` : ''}</span>${last ? `<span class="cp-last small">${esc(last.content.slice(0, 110))}${last.content.length > 110 ? '…' : ''}</span>` : ''}</span></a></li>`; }).join('')}</ul>` : ''}
+      ${welcome ? '' : `<p class="actions"><a class="btn" href="#/companion/new">${kid ? 'New book friend' : 'New companion'}</a></p>`}
+    </section>`;
+  }
+
+  function companionNew(bookId) {
+    const u = S.me();
+    const kid = S.isChild(u);
+    if (!S.canUseHelper(u)) return blocked('Ask your grown-up to switch on book friends for you.');
+    const books = Object.values(S.state.books).filter((b) => b.published && S.canSeeBook(u, b) && (b.section === 'kids') === kid)
+      .map((b) => ({ b, upTo: S.readUpTo(u.id, b.id) }))
+      .sort((x, y) => y.upTo - x.upTo || x.b.title.localeCompare(y.b.title));
+    const chosen = bookId || ui.cpBook || books.find((x) => x.upTo >= 0)?.b.id || books[0]?.b.id;
+    const other = !kid && ui.cpOther;
+    const upTo = chosen ? S.readUpTo(u.id, chosen) : -1;
+    const sugg = ui.cpSuggest?.bookId === chosen ? ui.cpSuggest : null;
+    return `<section class="companions narrow">
+      <p class="eyebrow"><a href="#/companion">${kid ? 'Book friends' : 'Companions'}</a></p>
+      <h1>${kid ? 'Choose a book friend' : 'New companion'}</h1>
+      ${sampleNote()}
+      <form class="form panel" data-form="companion">
+        ${kid ? '' : `<div class="seg" role="group" aria-label="Where the character is from"><button type="button" class="chip ${other ? '' : 'on'}" data-action="cp-source" data-other="" aria-pressed="${!other}">A book on Bookpile</button><button type="button" class="chip ${other ? 'on' : ''}" data-action="cp-source" data-other="1" aria-pressed="${!!other}">Another novel</button></div>`}
+        ${other ? `<div class="row"><label>Novel<input name="bookTitle" required maxlength="100" placeholder="e.g. Jane Eyre"></label><label>Author <small>optional</small><input name="bookAuthor" maxlength="80"></label></div>
+          <label>How far have you read? <small>So they don't spoil what comes next</small><input name="progress" maxlength="100" placeholder="e.g. Halfway, chapter 20, or finished"></label>`
+        : `<label>Book<select name="bookId" data-change="cp-book">${books.map(({ b, upTo: n }) => `<option value="${b.id}" ${b.id === chosen ? 'selected' : ''}>${esc(b.title)}${n >= 0 ? ` (read to chapter ${n + 1})` : ''}</option>`).join('')}</select>
+          <small>${upTo >= 0 ? `They will know the story up to the end of chapter ${upTo + 1}, and nothing after.` : kid ? "You haven't started this one yet, so they will only know how it begins." : "You haven't started this one, so they will only know the opening."}</small></label>`}
+        <label>Character<input name="character" required maxlength="60" value="${esc(ui.cpName || '')}" placeholder="${kid ? 'Who do you want to talk to?' : 'e.g. Inspector Nell Archer'}" autocomplete="off"></label>
+        ${!other && sampleFn ? `<div class="cp-suggest">${sugg?.list ? sugg.list.map((x) => `<button type="button" class="chip" data-action="cp-pick" data-name="${esc(x.name)}" title="${esc(x.who)}">${esc(x.name)}</button>`).join('') || '<span class="muted small">No named characters yet.</span>' : `<button type="button" class="btn small ghost" data-action="cp-suggest" ${sugg?.busy ? 'disabled' : ''}>${sugg?.busy ? 'Finding characters…' : 'Suggest characters'}</button>`}</div>` : ''}
+        ${kid ? '' : `<label>Anything they should know? <small>optional</small><textarea name="about" rows="2" maxlength="400" placeholder="e.g. Be blunt with me. I'm reading it for my book club."></textarea></label>`}
+        <div class="actions"><button class="btn">${kid ? 'Say hello' : 'Start talking'}</button><a class="btn ghost" href="#/companion">Cancel</a></div>
+      </form>
+      ${kid ? '<p class="muted small">Your book friend is a computer playing a character. Your grown-up can read your chats.</p>' : '<p class="muted small">Companions are an AI playing a character. Conversations are kept in this browser; what you type is sent to Claude to write the replies.</p>'}
+    </section>`;
+  }
+
+  /** The text of a Bookpile book, as far as this reader has got. */
+  function knownText(u, b) {
+    const list = S.chaptersFor(u, b.id);
+    const upTo = Math.max(0, S.readUpTo(u.id, b.id));
+    const parts = list.slice(0, upTo + 1).map((c, i) => S.ownsChapter(u.id, c.id) || i === 0 ? `Chapter ${i + 1}: ${c.title}\n${S.ownsChapter(u.id, c.id) ? c.content : String(c.content).split(/\n\s*\n/)[0]}` : '');
+    const text = parts.filter(Boolean).join('\n\n');
+    return { text: text.length > 60000 ? text.slice(-60000) : text, upTo, total: list.length };
+  }
+  function companionRules(c) {
+    const owner = S.user(c.userId);
+    const kid = S.isChild(owner);
+    const name = owner.name.split(' ')[0];
+    const { b, title, author } = companionBook(c);
+    const lines = [
+      `You are ${c.character}, from the book "${title}"${author ? ` by ${author}` : ''}. You are talking with ${name}, a reader on Bookpile, a reading app. Stay in character: speak in ${c.character}'s voice, with their personality, knowledge and way of talking. Talk about the story, your life in it, the other characters, and books.`,
+      'You are an AI playing this character. If asked whether you are real or a person, say kindly that you are an AI playing the character.',
+    ];
+    if (b) {
+      const k = knownText(owner, b);
+      lines.push(`The reader has read up to the end of chapter ${k.upTo + 1} of ${k.total}. You know the story ONLY as far as the text below. Never reveal, hint at or guess what happens after it, even if asked; say you can't tell yet. If you are a character who has not appeared by then, you may talk about yourself but not about later events.`);
+      lines.push(`<book_text>\n${k.text}\n</book_text>`);
+    } else {
+      lines.push(`Use what you know of this novel. The reader says they have read: "${c.progress || 'not said'}". Do not spoil anything beyond that; if unsure, ask how far they are. Never quote more than a sentence of the book.`);
+    }
+    const shelf = Object.values(S.state.books).filter((x) => x.published && S.canSeeBook(owner, x) && (x.section === 'kids') === kid && x.id !== c.bookId);
+    lines.push(`If ${name} asks what to read next, you may suggest up to 3 books from Bookpile's shelves below, in character, writing each as [[book id]], for example [[${shelf[0]?.id || 'b_fog'}]]. Only use ids from this list:\n${shelf.slice(0, 60).map((x) => `${x.id}: ${x.title} by ${S.user(x.authorId)?.name || ''} (${x.genre || ''})`).join('\n')}`);
+    if (kid) {
+      lines.push(`${name} is a child${owner.ageBand ? ` (${S.AGE_BANDS[owner.ageBand]})` : ''}. Be warm, gentle and encouraging, with short, simple sentences (2 to 4) and no frightening detail. Keep everything suitable for a young child. Never ask for or remember personal details (full name, school, address, where they are, photos, passwords); if they share any, gently say they don't need to tell you that. Never suggest meeting, never ask them to keep secrets, and never talk about anything a parent would not want. If they say they are hurt, scared, sad or in danger, step out of character and tell them kindly to tell a grown-up they trust right away. Encourage reading and imagination.`);
+    } else {
+      lines.push('Keep replies conversational: usually under 120 words, unless asked for more. Put actions or gestures in *asterisks* sparingly. If the reader seems in real distress, step out of character and gently suggest someone they could talk to.');
+    }
+    if (c.about) lines.push(`${name} asked: "${c.about}"`);
+    return lines.join('\n\n');
+  }
+  function formatReply(text) {
+    const u = S.me();
+    return esc(text)
+      .replace(/\[\[\s*([a-z0-9_]+)\s*\]\]/gi, (m, id) => {
+        const b = S.book(id);
+        return b && S.canSeeBook(u, b) ? `<a href="#/book/${b.id}" class="cp-book">${esc(b.title)}</a>` : '';
+      })
+      .replace(/\*([^*\n]{1,200})\*/g, '<em>$1</em>')
+      .split(/\n{2,}/).map((x) => `<p>${x.replace(/\n/g, '<br>')}</p>`).join('');
+  }
+  function companionChat(c) {
+    const u = S.me();
+    if (!c || !S.canReadCompanion(c.id)) return notFound();
+    const own = c.userId === u.id;
+    const owner = S.user(c.userId);
+    const kid = S.isChild(owner);
+    const { b, title } = companionBook(c);
+    const msgs = c.messages.filter((m) => !m.hidden);
+    const busy = chat.busy && chat.id === c.id;
+    const bubble = (m) => `<li class="msg ${m.role === 'assistant' ? 'them' : 'me'}">${m.role === 'assistant' ? companionFace(c, 'xs') : ''}<div class="bubble">${m.role === 'assistant' ? formatReply(m.content) : `<p>${esc(m.content)}</p>`}</div></li>`;
+    const upTo = b ? S.readUpTo(c.userId, b.id) : -1;
+    return `<section class="cp-chat${kid ? ' kid' : ''}">
+      <header class="cp-head">
+        ${companionFace(c, 'lg')}
+        <div><p class="eyebrow"><a href="#/companion">${kid ? 'Book friends' : 'Companions'}</a></p><h1>${esc(c.character)}</h1>
+        <p class="muted small">${b ? `<a href="#/book/${b.id}">${esc(title)}</a> · knows the story to chapter ${Math.max(0, upTo) + 1}` : `${esc(title)}${c.progress ? ` · you've read: ${esc(c.progress)}` : ''}`}</p></div>
+        ${own ? `<details class="account-menu cp-more"><summary class="btn small ghost" aria-label="More options">⋯</summary><div class="menu" role="menu"><button role="menuitem" data-action="cp-reset" data-id="${c.id}">Start the conversation again</button><button role="menuitem" data-action="cp-delete" data-id="${c.id}">Remove ${esc(c.character)}</button></div></details>` : ''}
+      </header>
+      ${own ? sampleNote() : `<p class="note">You are reading ${esc(owner.name)}'s chat with their book friend.</p>`}
+      <ol class="cp-msgs" id="cp-msgs" aria-live="polite">
+        ${msgs.map(bubble).join('')}
+        ${busy ? `<li class="msg them">${companionFace(c, 'xs')}<div class="bubble" id="cp-live">${chat.text ? formatReply(chat.text) : `<p class="typing" aria-label="${esc(c.character)} is writing"><span></span><span></span><span></span></p>`}</div></li>` : ''}
+        ${!busy && chat.error && chat.id === c.id ? `<li class="msg sys"><p class="note">${esc(chat.error)}</p></li>` : ''}
+        ${!msgs.length && !busy && !(chat.error && chat.id === c.id) ? `<li class="msg sys"><p class="muted">${own && sampleFn ? `<button class="btn small" data-action="cp-hello" data-id="${c.id}">Say hello to ${esc(c.character)}</button>` : 'No messages yet.'}</p></li>` : ''}
+      </ol>
+      ${own ? `<form class="cp-compose" data-form="cp-send" data-id="${c.id}">
+        <label class="sr" for="cp-input">Message ${esc(c.character)}</label>
+        <textarea id="cp-input" name="text" rows="1" maxlength="1500" placeholder="${kid ? `Say something to ${esc(c.character)}…` : `Write to ${esc(c.character)}…`}" ${sampleFn ? '' : 'disabled'} enterkeyhint="send">${esc(ui.cpDraft?.[c.id] || '')}</textarea>
+        ${busy ? '<button type="button" class="btn ghost" data-action="cp-stop">Stop</button>' : `<button class="btn" ${sampleFn ? '' : 'disabled'}>Send</button>`}
+      </form>` : ''}
+    </section>`;
+  }
+
+  function chatErrorText(code) {
+    return ({
+      not_granted: 'Claude was not allowed for this page, so the companion cannot reply. You can allow it from the page’s permissions.',
+      sampling_disabled: 'Claude is not available on this account.',
+      rate_limited: 'Too many messages just now. Wait a little and try again.',
+      session_expired: 'Your Claude sign-in has expired. Sign in again, then try again.',
+      refused: 'Claude would not answer that. Try saying it another way.',
+      empty_completion: 'No reply came back. Try again.',
+      prompt_too_large: 'This conversation has grown too long. Start it again from the ⋯ menu.',
+    })[code] || 'The reply did not come through. Try again.';
+  }
+  /** Ask the character for a reply to the conversation so far. */
+  async function companionReply(id, userText, hidden) {
+    const c = S.companion(id);
+    if (!c || !sampleFn || chat.busy) return;
+    S.addCompanionMessages(id, [{ role: 'user', content: userText, hidden }]);
+    const turns = [{ role: 'user', content: companionRules(c) }, ...S.companion(id).messages.slice(-30).map((m) => ({ role: m.role, content: m.content }))];
+    Object.assign(chat, { busy: true, id, text: '', error: '', ctl: new AbortController() });
+    render();
+    scrollChat();
+    try {
+      const { text } = await sampleFn(turns, {
+        cache: false,
+        modelTier: 'quick',
+        signal: chat.ctl.signal,
+        onText: ({ text: t }) => {
+          chat.text = t;
+          const live = document.getElementById('cp-live');
+          if (live) { live.innerHTML = formatReply(t); scrollChat(); }
+        },
+      });
+      chat.busy = false;
+      S.addCompanionMessages(id, [{ role: 'assistant', content: text }]);
+    } catch (e) {
+      chat.busy = false;
+      if (e?.text && e.code !== 'refused') S.addCompanionMessages(id, [{ role: 'assistant', content: `${e.text} …` }]);
+      if (e?.code === 'not_granted' || e?.code === 'sampling_disabled') sampleFn = null;
+      chat.error = e?.code === 'cancelled' ? '' : chatErrorText(e?.code);
+      render();
+    }
+    scrollChat();
+    document.getElementById('cp-input')?.focus();
+  }
+  function scrollChat() {
+    const list = document.getElementById('cp-msgs');
+    const last = list?.lastElementChild;
+    if (last) last.scrollIntoView({ block: 'end', behavior: 'auto' });
+  }
+  const HELLO = 'Introduce yourself to me in character, in two or three sentences, then ask me something about the book.';
 
   // ---------- signing in ----------
   const DEMO = {
@@ -2243,6 +2454,32 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
     'delete-voice': (d) => confirmModal('Delete this recording?', '', 'Delete recording', () => S.deleteVoice(d.id)),
     page: (d) => turnPage(Number(d.dir)),
     'ra-start': () => raStart(),
+    'cp-source': (d) => { ui.cpOther = !!d.other; render(); },
+    'cp-pick': (d) => {
+      const f = main.querySelector('form[data-form=companion]');
+      if (f) f.character.value = d.name;
+      ui.cpName = d.name;
+    },
+    'cp-suggest': async () => {
+      const f = main.querySelector('form[data-form=companion]');
+      const b = S.book(f?.bookId?.value);
+      if (!b || !sampleFn) return;
+      ui.cpName = f.character.value;
+      ui.cpSuggest = { bookId: b.id, busy: true };
+      render();
+      try {
+        const list = await sampleFn.json(`List the named characters who appear in this excerpt of "${b.title}". Reply with only a JSON array of up to 6 objects like {"name": "Nell Archer", "who": "a short phrase saying who they are, with no spoilers"}.\n\n${knownText(S.me(), b).text.slice(0, 20000)}`, { modelTier: 'quick' });
+        ui.cpSuggest = { bookId: b.id, list: (Array.isArray(list) ? list : []).filter((x) => x && x.name).slice(0, 6).map((x) => ({ name: String(x.name).slice(0, 60), who: String(x.who || '').slice(0, 120) })) };
+      } catch (e) {
+        ui.cpSuggest = null;
+        toast(chatErrorText(e?.code), 'error');
+      }
+      render();
+    },
+    'cp-hello': (d) => companionReply(d.id, HELLO, true),
+    'cp-stop': () => chat.ctl?.abort(),
+    'cp-reset': (d) => confirmModal('Start the conversation again?', 'The messages so far will be cleared.', 'Start again', () => { S.resetCompanion(d.id); chat.error = ''; }),
+    'cp-delete': (d) => confirmModal(`Remove ${S.companion(d.id).character}?`, 'The conversation will be deleted.', 'Remove', () => { S.deleteCompanion(d.id); location.hash = '#/companion'; }),
     'ra-toggle': () => raToggle(),
     'ra-stop': () => raStop(),
     'all-genres': () => {
@@ -2385,7 +2622,8 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
         if (ok) {
           ui.kidFamily = null;
           ui.kidPick = null;
-          location.hash = '#/';
+          ui.helperWelcome = S.firstHelperVisit();
+          location.hash = ui.helperWelcome ? '#/companion' : '#/';
           toast(`Hello, ${S.me().name}!`);
           return;
         }
@@ -2418,6 +2656,11 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
 
   document.addEventListener('input', (e) => {
     const el = e.target;
+    if (el.id === 'cp-input') {
+      (ui.cpDraft ||= {})[el.form.dataset.id] = el.value;
+      el.style.height = 'auto';
+      el.style.height = `${Math.min(160, el.scrollHeight)}px`;
+    }
     if (el.dataset.input === 'search') {
       ui.q[el.dataset.section] = el.value;
       document.getElementById('results').innerHTML = catalogResults(el.dataset.section);
@@ -2444,6 +2687,13 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
           toast(`Saved. ${S.user(el.dataset.child).name} can listen when they open this chapter.`);
         })
         .catch((err) => toast(err.message, 'error'));
+      return;
+    }
+    if (el.dataset.change === 'cp-book') {
+      ui.cpBook = el.value;
+      ui.cpName = main.querySelector('form[data-form=companion]')?.character.value || '';
+      ui.cpSuggest = null;
+      render();
       return;
     }
     if (el.dataset.change === 'ra-rate' || el.dataset.change === 'ra-voice') {
@@ -2487,6 +2737,11 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
   );
 
   document.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.target.id === 'cp-input') {
+      e.preventDefault();
+      e.target.form.requestSubmit();
+      return;
+    }
     if (e.key === 'Escape' && !modalRoot.hidden) closeModal();
     if (!S.signedIn() && ui.kidPick && /^[0-9]$|^Backspace$/.test(e.key)) {
       e.preventDefault();
@@ -2519,13 +2774,25 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
         toast(b.section === 'kids' && b.published && b.review === 'pending' ? 'Saved and sent to the Bookpile team for review' : 'Details saved');
       } else if (kind === 'login') {
         const m = S.signIn(fd.get('email'), fd.get('password'), fd.get('as'));
-        location.hash = m === 'author' ? (S.me().isAuthor ? '#/author' : '#/author') : '#/';
+        ui.helperWelcome = m === 'reader' && S.firstHelperVisit();
+        location.hash = ui.helperWelcome ? '#/companion' : m === 'author' ? '#/author' : '#/';
         if (!location.hash || location.hash === '#/') render();
         toast(`Welcome back, ${S.me().name.split(' ')[0]}`);
       } else if (kind === 'signup') {
         const m = S.signUp({ name: fd.get('name'), email: fd.get('email'), password: fd.get('password'), as: fd.get('as') });
-        location.hash = m === 'author' ? '#/author/new' : '#/';
+        ui.helperWelcome = m === 'reader' && S.firstHelperVisit();
+        location.hash = ui.helperWelcome ? '#/companion' : m === 'author' ? '#/author/new' : '#/';
         toast(m === 'author' ? 'Welcome to Bookpile. Start your first book.' : 'Welcome to Bookpile');
+      } else if (kind === 'companion') {
+        const id = S.createCompanion({ bookId: fd.get('bookId'), bookTitle: fd.get('bookTitle'), bookAuthor: fd.get('bookAuthor'), character: fd.get('character'), about: fd.get('about'), progress: fd.get('progress') });
+        Object.assign(ui, { cpName: '', cpSuggest: null, cpBook: null });
+        location.hash = `#/companion/${id}`;
+        if (sampleFn) setTimeout(() => companionReply(id, HELLO, true), 0);
+      } else if (kind === 'cp-send') {
+        const text = String(fd.get('text') || '').trim();
+        if (!text) return;
+        (ui.cpDraft ||= {})[form.dataset.id] = '';
+        companionReply(form.dataset.id, text);
       } else if (kind === 'kid-family') {
         const kids = S.familyFor(fd.get('email'));
         if (!kids.length) throw new Error("We couldn't find young readers for that email. Check it with your grown-up.");
@@ -2540,7 +2807,7 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
       } else if (kind === 'post') {
         S.postInGroup(form.dataset.group, form.dataset.chapter, { text: fd.get('text'), reaction: fd.get('reaction') });
       } else if (kind === 'child-settings') {
-        S.setChildSettings(form.dataset.child, { allowance: fd.get('allowance'), ageBand: fd.get('ageBand'), approveFriends: fd.get('approveFriends') === 'on' });
+        S.setChildSettings(form.dataset.child, { allowance: fd.get('allowance'), ageBand: fd.get('ageBand'), approveFriends: fd.get('approveFriends') === 'on', helperOn: fd.get('helperOn') === 'on' });
         if (fd.get('pin')) S.setChildPin(form.dataset.child, fd.get('pin'));
         toast('Settings saved');
       } else if (kind === 'review-decision') {
