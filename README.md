@@ -89,6 +89,19 @@ The children's section has its own look and its own rules. The rules are enforce
 
 Adults can browse the children's section from the **Children's** tab.
 
+## Accessibility and inclusion
+
+- Checked with axe-core (WCAG 2.2 AA) on 31 screens, desktop and phone, in Dusk and Day: no violations.
+- Dialogs and the tour keep keyboard focus inside them and give it back where it was; dialogs have names.
+- Problems appear inside the form they belong to (and mark the fields) until fixed; messages stay on screen longer and can be tapped away.
+- Pages reflow at 320px and with text at 200%; tap targets are at least 24px; book-view text can be selected; the reader has a main heading; ratings are spoken as words.
+- **Appearance:** Dusk (default), **Day** (a light theme) or Match device, in the account menu.
+- **Page colour** in the reader: paper, cream, soft blue, soft green, soft grey or peach.
+- Read-aloud highlights are underlined as well as coloured; the tour's spotlight shows in Windows high-contrast mode.
+- **What to call you:** an optional field at sign-up and in your profile. Without it Bookpile uses the first name, but keeps the whole name when it starts with a title or an initial ("Ms Rivera", "L. Blake").
+- **More than one grown-up per child:** on the Family page any of a child's grown-ups can add another (a second parent, a grandparent, a carer) by their Bookpile email. All of them can approve, change settings and read together, and the child can sign in from any of their emails. The sign-in tab is "Parent or carer".
+- Adult covers are cut without the genre band printed on the artwork, at 3:4.
+
 ## Code
 
 | File | What it does |

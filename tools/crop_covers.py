@@ -22,6 +22,8 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 SHEETS = ROOT / "img" / "sheets"
 OUT = ROOT / "img" / "covers"
 MEASURED_SIZE = (1408, 768)
+# height of the genre band at the top of each adult cover, in measured-sheet pixels
+GENRE_BAND = 15
 
 LAYOUT = {
     "A": ("covers.webp",
@@ -54,12 +56,19 @@ def main():
         (x0, x1), (y0, y1) = xs[col], ys[row]
         # trim a few pixels so no shelf or neighbouring cover shows at the edge
         pad = 3 if sheet_key == "K" else 1
-        box = (round((x0 + pad) * sx), round((y0 + pad) * sy), round((x1 - pad) * sx), round((y1 - pad) * sy))
+        # Adult covers on sheet A carry a genre label in a band across the top
+        # ("MYSTERY", "SCI-FI"); the site shows the genre itself, so cut it off.
+        top = GENRE_BAND if sheet_key == "A" else 0
+        box = (round((x0 + pad) * sx), round((y0 + pad + top) * sy), round((x1 - pad) * sx), round((y1 - pad) * sy))
         cover = sheet.crop(box)
         # The source covers are small. Enlarge them 3x with a high-quality
         # filter and a light sharpen, so they look better on the book page
         # than when the browser stretches them.
-        cover = cover.resize((cover.width * 3, cover.height * 3), Image.LANCZOS)
+        # Adult covers are shown in a 3:4 frame. The cells on the sheet differ a
+        # little in width, so set each cover to exactly 3:4 (a slight change of
+        # width, not a crop, so no title or author name is cut off).
+        width = round(cover.height * 3 / 4) if sheet_key == "A" else cover.width
+        cover = cover.resize((width * 3, cover.height * 3), Image.LANCZOS)
         cover = cover.filter(ImageFilter.UnsharpMask(radius=2, percent=70, threshold=2))
         cover.save(OUT / f"{book_id}.jpg", quality=86, optimize=True, progressive=True)
     print(f"{len(cover_grid())} covers written to img/covers/")

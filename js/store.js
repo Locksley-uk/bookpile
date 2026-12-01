@@ -75,7 +75,10 @@ const Store = (() => {
   const released = (c) => !!c && (!c.releaseAt || c.releaseAt <= now());
   /** Children's books are only shown once the Bookpile team has approved them. */
   const approved = (b) => b.section !== 'kids' || !b.review || b.review === 'approved';
-  const childrenOf = (id) => users().filter((u) => u.parentId === id);
+  /** A child's grown-ups: the one who set up the account, plus any others they added. */
+  const carersOf = (c) => (c ? [c.parentId, ...(c.carers || [])].filter(Boolean) : []);
+  const caresFor = (adultId, c) => !!c && !!adultId && carersOf(c).includes(adultId);
+  const childrenOf = (id) => users().filter((u) => caresFor(id, u));
   const friendsOf = (id) => (user(id)?.friends || []).map(user).filter(Boolean);
   const target = (kind, id) => (kind === 'book' ? book(id) : chapter(id));
   const bookOfTarget = (kind, id) => (kind === 'book' ? book(id) : book(chapter(id)?.bookId));
@@ -100,8 +103,8 @@ const Store = (() => {
   function canViewProfile(viewer, t) {
     if (!viewer || !t) return false;
     if (viewer.id === t.id) return true;
-    if (isChild(viewer)) return isChild(t) || t.id === viewer.parentId;
-    if (isChild(t)) return t.parentId === viewer.id;
+    if (isChild(viewer)) return isChild(t) || carersOf(viewer).includes(t.id);
+    if (isChild(t)) return caresFor(viewer.id, t);
     return true;
   }
   const canConnect = (a, b) => !!a && !!b && a.id !== b.id && a.type === b.type && !isAdmin(a) && !isAdmin(b);
@@ -310,7 +313,7 @@ const Store = (() => {
   }
   function resolveRequest(reqId, approve) {
     const r = s.requests.find((x) => x.id === reqId);
-    if (!r || r.parentId !== me().id || r.status !== 'pending') fail('Request not found.');
+    if (!r || !caresFor(me().id, user(r.childId)) || r.status !== 'pending') fail('Request not found.');
     r.status = approve ? 'approved' : 'declined';
     r.resolvedAt = now();
     if (approve && !owns(r.childId, r.kind, r.targetId)) grant(r.childId, r.kind, r.targetId, me().id, quote(r.kind, r.targetId, null, r.childId).price);
@@ -321,11 +324,11 @@ const Store = (() => {
     const u = me();
     const c = user(childId);
     const b = bookOfTarget(kind, id);
-    if (!c || c.parentId !== u.id || b.section !== 'kids') fail('You can only buy children\'s books for your own children.');
+    if (!c || !caresFor(u.id, c) || b.section !== 'kids') fail('You can only buy children\'s books for your own children.');
     if (!owns(childId, kind, id)) grant(childId, kind, id, u.id, quote(kind, id, null, childId).price);
     commit();
   }
-  const requestsFor = (parentId) => s.requests.filter((r) => r.parentId === parentId);
+  const requestsFor = (adultId) => s.requests.filter((r) => caresFor(adultId, user(r.childId)));
   const requestsBy = (childId) => s.requests.filter((r) => r.childId === childId);
 
   // ---------- recommendations ----------
@@ -378,7 +381,7 @@ const Store = (() => {
     if (idx < 0) return;
     s.friendRequests.splice(idx, 1);
     if (accept && canConnect(u, user(fromId))) {
-      const need = [u, user(fromId)].filter((c) => isChild(c) && c.parentId && c.approveFriends !== false).map((c) => c.parentId);
+      const need = [u, user(fromId)].filter((c) => isChild(c) && c.parentId && c.approveFriends !== false).map((c) => c.id);
       if (need.length) {
         (s.friendApprovals ||= []).push({ id: uid('fa'), a: fromId, b: u.id, need: [...new Set(need)], ok: [], at: now() });
         commit();
@@ -393,16 +396,18 @@ const Store = (() => {
     if (!user(b).friends.includes(a)) user(b).friends.push(a);
     log(a, 'friended', { otherId: b });
   }
-  const friendApprovalsFor = (parentId) => (s.friendApprovals || []).filter((f) => f.need.includes(parentId) && !f.ok.includes(parentId));
+  // `need` lists the children whose grown-ups must agree (older saved data lists the grown-ups themselves)
+  const covers = (adultId, n) => n === adultId || caresFor(adultId, user(n));
+  const friendApprovalsFor = (adultId) => (s.friendApprovals || []).filter((f) => f.need.some((n) => covers(adultId, n) && !f.ok.includes(n)));
   const pendingFriendshipsOf = (childId) => (s.friendApprovals || []).filter((f) => f.a === childId || f.b === childId);
   function decideFriendship(approvalId, yes) {
     const u = me();
     const f = (s.friendApprovals || []).find((x) => x.id === approvalId);
-    if (!f || !f.need.includes(u.id)) fail('Request not found.');
+    if (!f || !f.need.some((n) => covers(u.id, n))) fail('Request not found.');
     if (!yes) {
       s.friendApprovals = s.friendApprovals.filter((x) => x !== f);
     } else {
-      if (!f.ok.includes(u.id)) f.ok.push(u.id);
+      for (const n of f.need) if (covers(u.id, n) && !f.ok.includes(n)) f.ok.push(n);
       if (f.need.every((p) => f.ok.includes(p))) {
         makeFriends(f.a, f.b);
         s.friendApprovals = s.friendApprovals.filter((x) => x !== f);
@@ -611,9 +616,9 @@ const Store = (() => {
   const reviewsOf = (bookId) => (s.reviews ||= []).filter((r) => r.bookId === bookId);
   /** Reviews this viewer may see, friends and family first. */
   function reviewsFor(viewer, bookId) {
-    const close = new Set([...(viewer.friends || []), ...childrenOf(viewer.id).map((c) => c.id), viewer.parentId, viewer.id].filter(Boolean));
+    const close = new Set([...(viewer.friends || []), ...childrenOf(viewer.id).map((c) => c.id), ...carersOf(viewer), viewer.id].filter(Boolean));
     return reviewsOf(bookId)
-      .filter((r) => user(r.userId) && (isChild(viewer) ? isChild(user(r.userId)) || r.userId === viewer.parentId : !isChild(user(r.userId)) || close.has(r.userId)))
+      .filter((r) => user(r.userId) && (isChild(viewer) ? isChild(user(r.userId)) || carersOf(viewer).includes(r.userId) : !isChild(user(r.userId)) || close.has(r.userId)))
       .sort((a, b) => (close.has(b.userId) - close.has(a.userId)) || b.at - a.at)
       .map((r) => ({ ...r, close: close.has(r.userId) && r.userId !== viewer.id }));
   }
@@ -717,7 +722,7 @@ const Store = (() => {
   function readTogether(childId, chId) {
     const u = me();
     const c = user(childId);
-    if (!c || c.parentId !== u.id) fail('You can only do this with your own children.');
+    if (!c || !caresFor(u.id, c)) fail('You can only do this with your own children.');
     if (!canSeeBook(c, book(chapter(chId)?.bookId))) fail('This is not a children\'s book.');
     const list = (s.together ||= []);
     if (!list.some((t) => t.childId === childId && t.chapterId === chId)) list.push({ id: uid('rt'), parentId: u.id, childId, chapterId: chId, at: now() });
@@ -742,7 +747,7 @@ const Store = (() => {
   function canReadCompanion(id) {
     const c = companion(id);
     const u = me();
-    return !!c && !!u && (c.userId === u.id || user(c.userId)?.parentId === u.id);
+    return !!c && !!u && (c.userId === u.id || caresFor(u.id, user(c.userId)));
   }
   const canUseHelper = (u) => !!u && (!isChild(u) || !!u.helperOn);
   function mineCompanion(id) {
@@ -810,7 +815,7 @@ const Store = (() => {
   function addVoice(childId, chId, audio, seconds) {
     const u = me();
     const c = user(childId);
-    if (!c || c.parentId !== u.id) fail('You can only record for your own children.');
+    if (!c || !caresFor(u.id, c)) fail('You can only record for your own children.');
     if (!canSeeBook(c, book(chapter(chId)?.bookId))) fail('This is not a children\'s book.');
     if (!/^data:audio\//.test(audio || '')) fail('That is not an audio recording.');
     if (audio.length > 2200000) fail('That recording is too long. Keep it under about 2 minutes.');
@@ -874,7 +879,7 @@ const Store = (() => {
   function joinClass(childId, code) {
     const u = me();
     const c = user(childId);
-    if (!c || c.parentId !== u.id) fail('You can only add your own children to a class.');
+    if (!c || !caresFor(u.id, c)) fail('You can only add your own children to a class.');
     const g = s.groups.find((x) => x.kind === 'class' && x.code === String(code || '').trim().toUpperCase());
     if (!g) fail('No class has that code. Check it with the teacher.');
     if (!g.members.includes(childId)) g.members.push(childId);
@@ -885,7 +890,7 @@ const Store = (() => {
   function leaveClass(childId, gid) {
     const g = group(gid);
     const c = user(childId);
-    if (!g || !c || (c.parentId !== me().id && g.ownerId !== me().id)) fail('Only a parent or the teacher can do this.');
+    if (!g || !c || (!caresFor(me().id, c) && g.ownerId !== me().id)) fail('Only one of their grown-ups or the teacher can do this.');
     g.members = g.members.filter((m) => m !== childId);
     commit();
   }
@@ -1001,7 +1006,7 @@ const Store = (() => {
     s.mode = m === 'author' ? 'author' : 'reader';
     commit();
   }
-  function signUp({ name, email, password, as }) {
+  function signUp({ name, email, password, as, callMe }) {
     name = String(name || '').trim();
     email = normEmail(email);
     if (!name) fail('Enter your name.');
@@ -1012,6 +1017,7 @@ const Store = (() => {
     const u = user(id);
     u.email = email;
     u.password = scramble(password, email);
+    if (callMe && String(callMe).trim()) u.callMe = String(callMe).trim().slice(0, 40);
     if (as === 'author') u.isAuthor = true;
     return startSession(u, as === 'author' ? 'author' : 'reader');
   }
@@ -1030,9 +1036,32 @@ const Store = (() => {
     commit();
     return c.id;
   }
+  /** Share a child with another grown-up who has a Bookpile account (another parent, a grandparent, a carer). */
+  function addCarer(childId, email) {
+    const u = me();
+    const c = user(childId);
+    if (!c || !caresFor(u.id, c)) fail('You can only do this for your own children.');
+    const a = users().find((x) => !isChild(x) && x.email === normEmail(email));
+    if (!a) fail("We couldn't find a grown-up's account with that email. They need to sign up first.");
+    if (caresFor(a.id, c)) fail(`${a.name} can already manage ${c.name}'s account.`);
+    if (carersOf(c).length >= 4) fail('A young reader can have up to 4 grown-ups.');
+    (c.carers ||= []).push(a.id);
+    notify(a.id, { type: 'carer', from: u.id, childId: c.id });
+    commit();
+    return a.id;
+  }
+  /** Stop sharing a child with a grown-up. The person who set the account up stays. */
+  function removeCarer(childId, adultId) {
+    const u = me();
+    const c = user(childId);
+    if (!c || !caresFor(u.id, c)) fail('You can only do this for your own children.');
+    if (adultId === c.parentId) fail("The grown-up who set up the account can't be removed.");
+    c.carers = (c.carers || []).filter((x) => x !== adultId);
+    commit();
+  }
   function setChildPin(childId, pin) {
     const c = user(childId);
-    if (!c || c.parentId !== me()?.id) fail('You can only change your own children\'s PINs.');
+    if (!c || !caresFor(me()?.id, c)) fail('You can only change your own children\'s PINs.');
     if (!/^\d{4}$/.test(String(pin || ''))) fail('Choose a PIN of 4 numbers.');
     c.pin = scramble(pin, c.id);
     commit();
@@ -1069,7 +1098,7 @@ const Store = (() => {
   const AGE_BANDS = { picture: 'Picture books (3 to 6)', early: 'Early readers (5 to 8)', middle: 'Middle grade (8 to 12)' };
   function setChildSettings(childId, { allowance, approveFriends, ageBand, helperOn }) {
     const c = user(childId);
-    if (!c || c.parentId !== me().id) fail('You can only change settings for your own children.');
+    if (!c || !caresFor(me().id, c)) fail('You can only change settings for your own children.');
     if (allowance !== undefined) {
       const n = Math.round(Number(allowance) * 100) / 100;
       if (!(n >= 0 && n <= 50)) fail('Pocket money must be between £0 and £50 a month.');
@@ -1080,7 +1109,7 @@ const Store = (() => {
     if (ageBand !== undefined) c.ageBand = AGE_BANDS[ageBand] ? ageBand : null;
     commit();
   }
-  function updateProfile({ name, bio, avatar }) {
+  function updateProfile({ name, bio, avatar, callMe }) {
     const u = me();
     if (avatar !== undefined) {
       if (avatar && !avatarChoices(u).some((a) => a.id === avatar)) fail('Choose one of the pictures shown.');
@@ -1088,6 +1117,7 @@ const Store = (() => {
     }
     if (name !== undefined && String(name).trim()) u.name = String(name).trim().slice(0, 40);
     if (bio !== undefined) u.bio = String(bio).slice(0, 200);
+    if (callMe !== undefined) u.callMe = String(callMe).trim().slice(0, 40);
     commit();
   }
 
@@ -1309,6 +1339,7 @@ const Store = (() => {
     friendStatus, sendFriendRequest, respondFriendRequest, cancelFriendRequest, unfriend, incomingRequests, outgoingRequests, discoverPeople,
     group, groupsOf, createGroup, addToGroup, removeFromGroup, renameGroup, deleteGroup,
     switchUser, createUser, updateProfile, avatarChoices, setGroupPicture, badgesFor,
+    carersOf, caresFor, addCarer, removeCarer,
     signedIn, mode, signIn, familyFor, signInChild, signOut, setMode, signUp, addChild, setChildPin, scramble,
     becomeAuthor, createBook, updateBook, deleteBook, addChapter, addChapters, updateChapter, deleteChapter, moveChapter, booksBy, authorStats, salesOfBook,
     splitManuscript, SHELVES,

@@ -33,7 +33,18 @@
 
   const dateStr = (t) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
   const pounds = (n) => `£${Number(n).toFixed(2)}`;
-  const first = (u) => esc(String(u?.name || '').split(' ')[0]);
+  // What to call someone: the name they chose, else their first name, but not when the
+  // first word is a title or an initial ("Ms Rivera", "L. Blake") or the name is one word.
+  const TITLE_RE = /^(mr|mrs|ms|miss|mx|dr|prof|sir|dame|rev|lord|lady)\.?$/i;
+  function callName(u) {
+    if (!u) return '';
+    if (u.callMe) return u.callMe;
+    const name = String(u.name || '').trim();
+    const parts = name.split(/\s+/);
+    if (parts.length < 2 || TITLE_RE.test(parts[0]) || parts[0].includes('.') || u.role === 'admin') return name;
+    return parts[0];
+  }
+  const first = (u) => esc(callName(u));
   function dueStr(t) {
     const d = Math.round((new Date(t).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 86400000);
     if (d === 0) return 'today';
@@ -48,7 +59,8 @@
 
   // Reading settings are a per-reader convenience, kept in this browser only.
   const READER_KEY = 'bookpile.reader';
-  const readerPrefs = { size: 1, spacing: 'normal', font: 'book', night: false, view: 'book', raRate: 1, raVoice: '' };
+  const readerPrefs = { size: 1, spacing: 'normal', font: 'book', night: false, view: 'book', raRate: 1, raVoice: '', tint: 'paper' };
+  const TINTS = [['paper', 'Paper'], ['cream', 'Cream'], ['blue', 'Soft blue'], ['green', 'Soft green'], ['grey', 'Soft grey'], ['peach', 'Peach']];
   try {
     Object.assign(readerPrefs, JSON.parse(localStorage.getItem(READER_KEY) || '{}'));
   } catch (e) {
@@ -65,8 +77,36 @@
   function toast(msg, kind = '') {
     toastEl.textContent = msg;
     toastEl.className = `toast show ${kind}`;
+    toastEl.setAttribute('role', kind === 'error' ? 'alert' : 'status');
     clearTimeout(toast.t);
-    toast.t = setTimeout(() => (toastEl.className = 'toast'), 2800);
+    // long enough to read; errors stay longer. Tap a message to close it.
+    toast.t = setTimeout(() => (toastEl.className = 'toast'), kind === 'error' ? 9000 : 5000);
+  }
+  toastEl.addEventListener('click', () => { clearTimeout(toast.t); toastEl.className = 'toast'; });
+  /** Show a problem inside the form it belongs to, and mark the fields, until the person changes something. */
+  function formError(form, msg) {
+    if (!form || !form.isConnected) return toast(msg, 'error');
+    let box = form.querySelector(':scope > .form-error');
+    if (!box) {
+      box = document.createElement('p');
+      box.className = 'form-error';
+      box.id = `err-${Math.random().toString(36).slice(2, 8)}`;
+      box.setAttribute('role', 'alert');
+      const h = form.querySelector(':scope > h2');
+      if (h) h.after(box);
+      else form.prepend(box);
+    }
+    box.textContent = msg;
+    const fields = [...form.querySelectorAll('input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=file]), textarea, select')];
+    for (const f of fields) {
+      f.setAttribute('aria-describedby', box.id);
+      if (fields.length <= 3) f.setAttribute('aria-invalid', 'true');
+    }
+    box.scrollIntoView({ block: 'nearest' });
+    form.addEventListener('input', () => {
+      box.remove();
+      for (const f of fields) { f.removeAttribute('aria-invalid'); f.removeAttribute('aria-describedby'); }
+    }, { once: true });
   }
   function attempt(fn) {
     try {
@@ -109,7 +149,8 @@
   function stars(avg, count) {
     const full = Math.round(avg);
     const s = Array.from({ length: 5 }, (_, i) => `<span class="${i < full ? 'on' : ''}">★</span>`).join('');
-    return `<span class="stars" title="${count ? `${avg.toFixed(1)} from ${plural(count, 'rating')}` : 'No ratings yet'}">${s}<small>${count ? `${avg.toFixed(1)} (${count})` : 'No ratings'}</small></span>`;
+    const said = count ? `Rated ${avg.toFixed(1)} out of 5 from ${plural(count, 'rating')}` : 'No ratings yet';
+    return `<span class="stars" title="${said}"><span class="star-row" aria-hidden="true">${s}</span><small aria-hidden="true">${count ? `${avg.toFixed(1)} (${count})` : 'No ratings'}</small><span class="sr">${said}</span></span>`;
   }
   function rateInput(kind, id, label = 'Your rating') {
     const mine = S.myRating(S.me().id, kind, id);
@@ -304,6 +345,7 @@
             ${!child && S.childrenOf(u.id).length ? '<a href="#/family" role="menuitem">Family</a>' : ''}
             ${tourSaved(u.id) ? '<button type="button" role="menuitem" data-action="tour-resume">Resume the tour</button>' : ''}
             <button type="button" role="menuitem" data-action="tour">${tourSaved(u.id) ? 'Start the tour again' : 'Take the tour'}</button>
+            <div class="menu-theme" role="group" aria-label="Appearance"><span class="muted small">Appearance</span>${[['dusk', 'Dusk'], ['day', 'Day'], ['auto', 'Match device']].map(([k, l]) => `<button type="button" class="chip ${themePref() === k ? 'on' : ''}" aria-pressed="${themePref() === k}" data-action="theme" data-t="${k}">${l}</button>`).join('')}</div>
             <button type="button" role="menuitem" data-action="feedback">Send feedback</button>
             ${fbCanReadAll(u) ? '<a href="#/feedback" role="menuitem">Feedback inbox</a>' : ''}
             ${!child && S.childrenOf(u.id).length ? '<button type="button" role="menuitem" data-action="tour" data-kind="parent">Tour of the family features</button>' : ''}
@@ -392,7 +434,7 @@
       <div id="results">${catalogResults(section)}</div>
       ${recs.length ? `<section><h2>Recommended to you</h2><div class="rec-strip">${recs.map(({ r, b }) => recCard(r, b)).join('')}</div></section>` : ''}
       <section><h2>${child ? 'Your friends are reading' : section === 'kids' ? 'Your family and friends are reading' : 'Friends are reading'}</h2>
-        ${friendItems.length ? `<div class="friend-strip">${friendItems.map(({ f, b }) => `<a class="friend-read" href="#/book/${b.id}">${cover(b, 'xs')}<span>${avatar(f, 'sm')} <b>${esc(f.name.split(' ')[0])}</b> is reading <i>${esc(b.title)}</i></span></a>`).join('')}</div>` : empty(`Nobody you know is reading a book here right now. <a href="#/friends">Find friends</a>.`)}
+        ${friendItems.length ? `<div class="friend-strip">${friendItems.map(({ f, b }) => `<a class="friend-read" href="#/book/${b.id}">${cover(b, 'xs')}<span>${avatar(f, 'sm')} <b>${first(f)}</b> is reading <i>${esc(b.title)}</i></span></a>`).join('')}</div>` : empty(`Nobody you know is reading a book here right now. <a href="#/friends">Find friends</a>.`)}
       </section>
       <section><h2>Top rated</h2>${rail(top, 'Top rated books')}</section>
       <section><h2>New</h2>${rail(fresh, 'New books')}</section>
@@ -523,7 +565,7 @@
             ${b.ongoing && !isAuthor ? `<button class="chip ${followingBook ? 'on' : ''}" data-action="follow" data-kind="book" data-id="${b.id}" aria-pressed="${followingBook}">${followingBook ? 'Following new chapters' : 'Follow new chapters'}</button>` : ''}
           </div>
           <p>${rateInput('book', b.id, 'Rate this book')}</p>
-          ${onIt.length ? `<p class="friends-on">${onIt.map(({ f, sh }) => `${avatar(f, 'sm')} <b>${esc(f.name.split(' ')[0])}</b> ${sh === 'reading' ? 'is reading it' : sh === 'pile' ? 'has it in their pile' : 'finished it'}`).join(' · ')}</p>` : ''}
+          ${onIt.length ? `<p class="friends-on">${onIt.map(({ f, sh }) => `${avatar(f, 'sm')} <b>${first(f)}</b> ${sh === 'reading' ? 'is reading it' : sh === 'pile' ? 'has it in their pile' : 'finished it'}`).join(' · ')}</p>` : ''}
           ${isAuthor ? `<p><a class="btn ghost small" href="#/author/book/${b.id}">Edit in author section</a></p>` : cpStrip(u, b)}
         </div>
       </div>
@@ -608,11 +650,12 @@
         <button class="btn small ghost" data-action="reader" data-set="font" aria-pressed="${p.font === 'easy'}">Easy-read font</button>
         <button class="btn small ghost" data-action="reader" data-set="night" aria-pressed="${p.night}">Night mode</button>
         <button class="btn small ghost" data-action="reader" data-set="view">${p.view === 'scroll' ? 'Book view' : 'Scroll view'}</button>
+        <label class="tint-pick"><span>Page colour</span><select data-change="reader-tint" ${p.night ? 'disabled title="Turn off night mode to choose a page colour"' : ''}>${TINTS.map(([k, l]) => `<option value="${k}" ${(p.tint || 'paper') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       </div>`;
     const tools = isPhone() ? `<details class="reader-settings" ${ui.settingsOpen ? 'open' : ''}><summary class="btn small ghost" aria-label="Reading settings">Aa<span class="sr"> reading settings</span></summary>${toolsOpen}</details>` : toolsOpen;
     const finished = S.shelfOf(u.id, b.id) === 'finished';
     if (p.view !== 'scroll') return bookReader(u, b, c, i, ids, tools);
-    return `<article class="reader${RA.on ? ' ra-on' : ''}${p.night ? ' night' : ''}${p.font === 'easy' ? ' easy' : ''}${p.spacing === 'wide' ? ' wide' : ''}" style="--reader-size:${p.size}">
+    return `<article class="reader${RA.on ? ' ra-on' : ''}${!p.night && p.tint && p.tint !== 'paper' ? ` tint tint-${p.tint}` : ''}${p.night ? ' night' : ''}${p.font === 'easy' ? ' easy' : ''}${p.spacing === 'wide' ? ' wide' : ''}" style="--reader-size:${p.size}">
       <p class="eyebrow"><a href="#/book/${b.id}">${esc(b.title)}</a> · Chapter ${i + 1} of ${ids.length}${S.upcomingChapters(b.id).length ? ' so far' : ''}</p>
       <h1>${esc(c.title)}</h1>
       ${has ? `<div class="scroll-tools">${raStartButton(u)}${helperHere(u, 'read') && (b.section === 'kids') === S.isChild(u) ? helperButton(u, b.id, S.isChild(u) ? 'Book friends' : 'Characters') : ''}${tools}</div><div id="ra-slot" class="ra-float">${raBar()}</div>` : ''}
@@ -653,7 +696,7 @@
     const parent = S.user(u.parentId);
     const voices = S.voicesFor(u.id, c.id);
     const together = S.togetherFor(u.id, c.id)[0];
-    return `${voices.map((v) => `<div class="listen panel soft"><p><b>Listen to ${first(parent)} read this chapter</b></p><audio controls preload="none" src="${v.audio}"></audio></div>`).join('')}${together ? `<p class="note">You read this chapter with ${first(parent)} on ${dateStr(together.at)}.</p>` : ''}`;
+    return `${voices.map((v) => `<div class="listen panel soft"><p><b>Listen to ${first(S.user(v.parentId) || parent)} read this chapter</b></p><audio controls preload="none" src="${v.audio}"></audio></div>`).join('')}${together ? `<p class="note">You read this chapter with ${first(S.user(together.parentId) || parent)} on ${dateStr(together.at)}.</p>` : ''}`;
   }
   /** For a parent reading a children's book: read together, and record a reading for their child. */
   function familyPanel(u, b, c) {
@@ -687,7 +730,8 @@
   let bk = null; // the mounted book: { el, stage, pages, idx, spread, busy, bookId, ch }
   function bookReader(u, b, c, i, ids, tools) {
     const p = readerPrefs;
-    return `<article class="reader book-mode${RA.on ? ' ra-on' : ''}${p.night ? ' night' : ''}${p.font === 'easy' ? ' easy' : ''}${p.spacing === 'wide' ? ' wide' : ''}" style="--reader-size:${p.size}">
+    return `<article class="reader book-mode${RA.on ? ' ra-on' : ''}${!p.night && p.tint && p.tint !== 'paper' ? ` tint-${p.tint}` : ''}${p.night ? ' night' : ''}${p.font === 'easy' ? ' easy' : ''}${p.spacing === 'wide' ? ' wide' : ''}" style="--reader-size:${p.size}">
+      <h1 class="sr" id="book-h1">${esc(c.title)}: ${esc(b.title)}</h1>
       <div class="book-top">
         <p class="eyebrow"><a href="#/book/${b.id}" class="back-link">${isPhone() ? '‹ ' : ''}${esc(b.title)}</a> · <span id="book-where">Chapter ${i + 1} of ${ids.length}</span></p>
         <div class="book-top-tools">${raStartButton(u)}${helperHere(u, 'read') && (b.section === 'kids') === S.isChild(u) ? helperButton(u, b.id, S.isChild(u) ? 'Book friends' : 'Characters') : ''}${tools}</div>
@@ -839,6 +883,7 @@
       const dx = e.clientX - x0;
       x0 = null;
       if (e.target.closest('a, button, input, label, summary, audio, select')) return;
+      if (String(window.getSelection?.() || '').trim()) return; // selecting words, not turning
       if (Math.abs(dx) > 40) return turnPage(dx < 0 ? 1 : -1);
       const r = stage.getBoundingClientRect();
       turnPage(e.clientX < r.left + r.width / 2 ? -1 : 1);
@@ -911,6 +956,8 @@
     const ids = S.chaptersFor(u, b.id).map((x) => x.id);
     const where = document.getElementById('book-where');
     if (where) where.textContent = `Chapter ${ids.indexOf(chId) + 1} of ${ids.length}`;
+    const h1 = document.getElementById('book-h1');
+    if (h1) h1.textContent = `${c.title}: ${b.title}`;
     const below = document.getElementById('book-below');
     if (below) below.innerHTML = familyPanel(u, b, c);
   }
@@ -1266,7 +1313,7 @@
           <section><h2>Book pile</h2>${shelfStrip(u, l.pile, 'The pile is empty.')}</section>
           <section><h2>Finished</h2>${shelfStrip(u, l.finished, 'Nothing finished yet.')}</section>
           ${(own || st === 'friends' || parent?.id === u.id) && l.wishlist.length ? wishlistSection(u, t, l.wishlist, own) : ''}
-          ${authored.length ? `<section><h2>Books by ${esc(t.name.split(' ')[0])}</h2>${grid(authored)}</section>` : ''}
+          ${authored.length ? `<section><h2>Books by ${first(t)}</h2>${grid(authored)}</section>` : ''}
           <section><h2>Ratings</h2>${ratings.length ? `<ul class="ratings">${ratings.map((x) => `<li><span class="stars">${'★'.repeat(x.n)}<span class="off">${'★'.repeat(5 - x.n)}</span></span> <a href="${x.kind === 'book' ? `#/book/${x.b.id}` : `#/read/${x.id}`}">${esc(x.kind === 'book' ? x.b.title : `${S.chapter(x.id).title}`)}</a>${x.kind === 'chapter' ? ` <span class="muted small">chapter of ${esc(x.b.title)}</span>` : ''}</li>`).join('')}</ul>` : empty('No ratings yet.')}</section>
         </div>
         <aside>
@@ -1431,7 +1478,7 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
     const people = `<ul class="plan-people">${prog
       .map((p) => {
         const state = p.upTo >= sched.length ? ['Finished', 'ok'] : p.upTo >= expected ? ['On track', 'ok'] : ['Catching up', 'wait'];
-        return `<li>${avatar(p.user, 'sm')}<span class="pp-name">${esc(p.user.name.split(' ')[0])}</span><span class="progress" role="img" aria-label="Read ${p.upTo} of ${sched.length} chapters"><i style="width:${Math.round((p.upTo / sched.length) * 100)}%"></i></span><span class="pill tiny ${state[1]}">${state[0]}</span></li>`;
+        return `<li>${avatar(p.user, 'sm')}<span class="pp-name">${first(p.user)}</span><span class="progress" role="img" aria-label="Read ${p.upTo} of ${sched.length} chapters"><i style="width:${Math.round((p.upTo / sched.length) * 100)}%"></i></span><span class="pill tiny ${state[1]}">${state[0]}</span></li>`;
       })
       .join('')}</ul>`;
     const postItem = (p) => {
@@ -1487,7 +1534,7 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
       ${fas.length ? `<section class="panel soft"><h2>Friendship requests for your children</h2><ul class="requests">${fas
         .map((f) => {
           const pair = [S.user(f.a), S.user(f.b)];
-          const mineC = pair.find((c) => c.parentId === u.id) || pair[0];
+          const mineC = pair.find((c) => S.caresFor(u.id, c)) || pair[0];
           const other = pair.find((c) => c !== mineC) || pair[1];
           return `<li>${avatar(mineC, 'sm')}<div><b>${esc(mineC.name)}</b> and <b>${esc(other.name)}</b> would like to be friends.<div class="muted small">${esc(other.name)} is ${esc(S.user(other.parentId)?.name || 'another family')}'s child · ${ago(f.at)}</div></div><span class="actions"><button class="btn small" data-action="friend-ok" data-id="${f.id}">Allow</button><button class="btn ghost small" data-action="friend-no" data-id="${f.id}">Not now</button></span></li>`;
         })
@@ -1509,6 +1556,7 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
     if (n.type === 'chapter') text = `New chapter of ${bookLink}: <a href="#/read/${n.chapterId}">${esc(S.chapter(n.chapterId)?.title || '')}</a>`;
     else if (n.type === 'gift') text = `${personLink(u, S.user(n.from), false)} gave you ${bookLink}${n.note ? `<q>${esc(n.note)}</q>` : ''}`;
     else if (n.type === 'loan') text = `${personLink(u, S.user(n.from), false)} lent you ${bookLink} until ${dateStr(n.until)}. You can read it in your library.`;
+    else if (n.type === 'carer') text = `${first(S.user(n.from))} added you as one of ${esc(S.user(n.childId)?.name || 'a young reader')}'s grown-ups. You'll find them on your <a href="#/family">Family page</a>.`;
     else if (n.type === 'voice') text = `${first(S.user(n.from))} recorded themselves reading <a href="#/read/${n.chapterId}">${esc(S.chapter(n.chapterId)?.title || 'a chapter')}</a> for you.`;
     else if (n.type === 'review-approved') text = `${bookLink} was approved and is now in the children's section.`;
     else if (n.type === 'review-changes') text = `The Bookpile team asked for changes to <a href="#/author/book/${b.id}"><b>${esc(b.title)}</b></a>${n.note ? `<q>${esc(n.note)}</q>` : ''}`;
@@ -1555,6 +1603,10 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
             <h3>Classes</h3>
             ${S.groupsOf(c.id).filter((g) => g.kind === 'class').map((g) => `<p>${groupPic(g, 'sm')} <a href="#/group/${g.id}"><b>${esc(g.name)}</b></a> <span class="muted small">with ${esc(S.user(g.ownerId).name)}</span> <button class="btn small ghost" data-action="leave-class" data-child="${c.id}" data-group="${g.id}">Take ${first(c)} out</button></p>`).join('') || `<p class="muted small">${first(c)} is not in a class yet.</p>`}
             <form class="form inline-form" data-form="join-class" data-child="${c.id}"><label>Class code from the teacher<input name="code" maxlength="8" autocapitalize="characters" placeholder="e.g. OAK123"></label><button class="btn small ghost">Join class</button></form>
+            <h3>${first(c)}'s grown-ups</h3>
+            <ul class="carers">${S.carersOf(c).map((id) => { const a = S.user(id); return a ? `<li>${avatar(a, 'sm')} <b>${esc(a.name)}</b>${id === u.id ? ' <span class="muted small">(you)</span>' : ''}${id === c.parentId ? ' <span class="muted small">set up the account</span>' : `<button class="btn small ghost" data-action="remove-carer" data-child="${c.id}" data-id="${id}">Remove</button>`}</li>` : ''; }).join('')}</ul>
+            <p class="muted small">Grown-ups here can approve books and friends, change settings and read together with ${first(c)}. Add another parent, a grandparent or a carer who has a Bookpile account.</p>
+            <form class="form inline-form" data-form="add-carer" data-child="${c.id}"><label>Their email<input name="email" type="email" required autocomplete="off" placeholder="name@example.com"></label><button class="btn small ghost">Add a grown-up</button></form>
             <h3>Settings</h3>
             <form class="form" data-form="child-settings" data-child="${c.id}">
               <div class="row">
@@ -1675,7 +1727,7 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
   function companionRules(c) {
     const owner = S.user(c.userId);
     const kid = S.isChild(owner);
-    const name = owner.name.split(' ')[0];
+    const name = callName(owner);
     const { b, title, author } = companionBook(c);
     const lines = [
       `You are ${c.character}, from the book "${title}"${author ? ` by ${author}` : ''}. You are talking with ${name}, a reader on Bookpile, a reading app. Stay in character: speak in ${c.character}'s voice, with their personality, knowledge and way of talking. Talk about the story, your life in it, the other characters, and books.`,
@@ -1797,10 +1849,10 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
     const title = d.view === 'new' ? (kid ? 'Choose a book friend' : 'New companion') : d.view === 'chat' ? '' : kid ? 'Book friends' : 'Companions';
     const back = d.view !== 'list' ? `<button type="button" class="btn small ghost cp-back" data-action="cp-view" data-view="list" aria-label="All ${kid ? 'book friends' : 'companions'}">‹</button>` : '';
     root.innerHTML = d.open
-      ? `<aside class="cp-panel" role="dialog" aria-label="${kid ? 'Book friends' : 'Book companions'}" tabindex="-1">
+      ? `<div class="cp-panel" role="dialog" aria-label="${kid ? 'Book friends' : 'Book companions'}" tabindex="-1">
           <div class="cp-panel-top">${back}<p class="cp-panel-title">${title}</p><button type="button" class="btn small ghost" data-action="cp-close" aria-label="Close">✕</button></div>
           <div class="cp-panel-body">${d.view === 'chat' ? companionChat(c, true) : d.view === 'new' ? companionNew(d.book || book, true) : companionsPage(true, book)}</div>
-        </aside>`
+        </div>`
       : page === 'read' || page === 'book' ? '' : `<button class="cp-fab" data-action="cp-open" aria-label="${kid ? 'Book friends' : 'Book companions'}">${icon('companion')}</button>`;
   }
 
@@ -1884,6 +1936,25 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
     if (last) last.scrollIntoView({ block: 'end', behavior: 'auto' });
   }
   const HELLO = 'Introduce yourself to me in character, in two or three sentences, then ask me something about the book.';
+
+  // ---------- appearance ----------
+  const THEME_KEY = 'bookpile.theme';
+  function themePref() {
+    try {
+      return localStorage.getItem(THEME_KEY) || 'dusk';
+    } catch (e) {
+      return 'dusk';
+    }
+  }
+  const dayQuery = window.matchMedia('(prefers-color-scheme: light)');
+  function applyTheme() {
+    const pref = themePref();
+    const day = pref === 'day' || (pref === 'auto' && dayQuery.matches);
+    document.documentElement.dataset.theme = day ? 'day' : 'dusk';
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content', day ? '#f4f0e6' : '#262a45');
+  }
+  dayQuery.addEventListener?.('change', applyTheme);
+  applyTheme();
 
   // ---------- feedback ----------
   // Anyone can send feedback from any page. On the published Claude page each
@@ -1994,7 +2065,7 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
     const kid = item.role === 'young reader';
     modalRoot.querySelector('.modal').innerHTML = `<div class="fb-thanks">
       <p class="fb-big" aria-hidden="true">${item.mood ? FB_MOODS[item.mood - 1][1] : '💛'}</p>
-      <h2>${kid ? 'Thank you!' : 'Thanks for the feedback'}</h2>
+      <h2 id="modal-title">${kid ? 'Thank you!' : 'Thanks for the feedback'}</h2>
       <p>${sent ? 'It has been sent to the Bookpile team.' : kid ? 'We saved it. Thank you for telling us!' : "It's saved in this browser. To make sure the team sees it, you can also post it on GitHub (you'll need a GitHub account)."}</p>
       <div class="actions">${!sent && !kid ? `<a class="btn" href="${fbIssueUrl(item)}" target="_blank" rel="noopener">Post it on GitHub</a>` : ''}<button class="btn ${!sent && !kid ? 'ghost' : ''}" data-action="close-modal">Done</button></div>
     </div>`;
@@ -2107,7 +2178,7 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
   }
   function tourSteps(kind) {
     const u = S.me();
-    const name = u.name.split(' ')[0];
+    const name = callName(u);
     const kid = S.isChild(u);
     const helper = S.canUseHelper(u);
     let steps;
@@ -2168,7 +2239,7 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
             { part: 'Read with friends', at: navSel('#/friends'), title: 'Friends and groups', text: "See what friends are reading and what's in their book piles, recommend books and run book clubs chapter by chapter." },
             { part: 'Read with friends', at: navSel('#/inbox'), title: 'Inbox', text: 'Gifts, recommendations, new chapters from series you follow, and messages from friends.' },
             { part: 'For families', at: navSel('#/kids'), title: "Children's section", text: 'A separate, checked side of Bookpile for young readers. Children who sign in only ever see this.' },
-            S.childrenOf(u.id).length && { part: 'For families', at: navSel('#/family'), title: 'Family', text: 'Set up accounts for your children, pocket money and approvals. Sign in on the Parent tab for a tour of the family features.' },
+            S.childrenOf(u.id).length && { part: 'For families', at: navSel('#/family'), title: 'Family', text: 'Set up accounts for your children, pocket money and approvals. Sign in on the Parent or carer tab for a tour of the family features.' },
             { part: 'Your account', at: () => document.querySelector('.account-menu summary'), title: 'Your account', text: 'Your profile, the author side for publishing your own books, feedback, and this tour again.' },
             { part: 'All done', text: helper ? "That's the tour. Would you like to talk to a character now?" : "That's the tour. Happy reading!", end: true, offer: helper },
           ];
@@ -2336,13 +2407,14 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
   };
   function loginPage() {
     const tab = ui.loginTab || 'reader';
-    const tabs = [['reader', 'Reader'], ['parent', 'Parent'], ['author', 'Author'], ['kid', 'Young reader']];
+    const tabs = [['reader', 'Reader'], ['parent', 'Parent or carer'], ['author', 'Author'], ['kid', 'Young reader']];
     let body;
     if (tab === 'kid') body = kidLogin();
     else if (ui.signup) {
       body = `<form class="form" data-form="signup">
         <h2>Create your account</h2>
         <label>Your name<input name="name" required maxlength="40" autocomplete="name" autofocus></label>
+        <label>What should we call you? <small>Optional. For example a first name, a nickname, or "Dr Shah". We use it when we greet you.</small><input name="callMe" maxlength="40" autocomplete="nickname"></label>
         <label>Email<input name="email" type="email" required autocomplete="email"></label>
         <label>Password <small>At least 8 characters</small><input name="password" type="password" required minlength="8" autocomplete="new-password"></label>
         <fieldset><legend>I want to</legend>
@@ -2354,12 +2426,12 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
       </form>`;
     } else {
       body = `<form class="form" data-form="login">
-        <h2>${tab === 'author' ? 'Sign in to write' : tab === 'parent' ? 'Sign in as a parent' : 'Sign in to read'}</h2>
+        <h2>${tab === 'author' ? 'Sign in to write' : tab === 'parent' ? 'Sign in as a parent or carer' : 'Sign in to read'}</h2>
         ${tab === 'parent' ? '<p class="muted small">Set up your children\'s accounts, approve what they read and who they befriend, and choose whether they can chat with book friends.</p>' : ''}
         <input type="hidden" name="as" value="${tab}">
         <label>Email<input name="email" type="email" required autocomplete="username" autofocus></label>
         <label>Password<input name="password" type="password" required autocomplete="current-password"></label>
-        <div class="actions"><button class="btn">${tab === 'author' ? 'Sign in as an author' : tab === 'parent' ? 'Sign in as a parent' : 'Sign in'}</button><button type="button" class="btn ghost" data-action="show-signup" data-on="1">Create an account</button></div>
+        <div class="actions"><button class="btn">${tab === 'author' ? 'Sign in as an author' : tab === 'parent' ? 'Sign in as a parent or carer' : 'Sign in'}</button><button type="button" class="btn ghost" data-action="show-signup" data-on="1">Create an account</button></div>
       </form>
       <details class="demo-accounts" open><summary>Demo accounts</summary><p class="muted small">Every demo password is <b>bookpile</b>. Tap one to sign in.</p>
         <ul>${DEMO[tab].map(([email, name, what]) => `<li><button class="person-btn" data-action="demo-login" data-email="${email}"><span><b>${esc(name)}</b><small>${esc(what)} · ${esc(email)}</small></span></button></li>`).join('')}</ul></details>`;
@@ -2629,8 +2701,13 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
   }
 
   // ---------- modals ----------
+  let modalReturn = null;
   function openModal(html, onSubmit) {
-    modalRoot.innerHTML = `<div class="modal-backdrop" data-action="close-modal"></div><div class="modal" role="dialog" aria-modal="true">${html}</div>`;
+    if (modalRoot.hidden) modalReturn = document.activeElement;
+    modalRoot.innerHTML = `<div class="modal-backdrop" data-action="close-modal"></div><div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">${html}</div>`;
+    const h = modalRoot.querySelector('.modal h2, .modal h1');
+    if (h) h.id = 'modal-title';
+    else modalRoot.querySelector('.modal').setAttribute('aria-label', 'Dialog');
     modalRoot.hidden = false;
     const form = modalRoot.querySelector('form');
     if (form && onSubmit)
@@ -2640,15 +2717,35 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
           const ok = await onSubmit(new FormData(form), form);
           if (ok !== false) closeModal();
         } catch (err) {
-          toast(err.message, 'error');
+          formError(form, err.message);
         }
       });
     (modalRoot.querySelector('[autofocus]') || modalRoot.querySelector('input,textarea,button'))?.focus();
   }
   function closeModal() {
+    const wasOpen = !modalRoot.hidden;
     modalRoot.hidden = true;
     modalRoot.innerHTML = '';
+    if (wasOpen && modalReturn?.isConnected) modalReturn.focus();
+    modalReturn = null;
   }
+  /** Keep Tab and Shift+Tab inside an open dialog or the tour card. */
+  const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
+  function keepFocusIn(box, e) {
+    const items = [...box.querySelectorAll(FOCUSABLE)].filter((el) => el.offsetParent !== null || el === document.activeElement);
+    if (!items.length) { e.preventDefault(); box.focus(); return; }
+    const firstEl = items[0];
+    const lastEl = items[items.length - 1];
+    const inside = box.contains(document.activeElement);
+    if (e.shiftKey && (document.activeElement === firstEl || !inside)) { e.preventDefault(); lastEl.focus(); }
+    else if (!e.shiftKey && (document.activeElement === lastEl || !inside)) { e.preventDefault(); firstEl.focus(); }
+  }
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Tab') return;
+    const modal = !modalRoot.hidden && modalRoot.querySelector('.modal');
+    const card = !modal && document.querySelector('#tour .tour-card');
+    if (modal || card) keepFocusIn(modal || card, e);
+  }, true);
   /** Bookpile's own confirmation dialog (the page cannot use the browser's confirm()). */
   function confirmModal(title, detail, okLabel, onOk, tone = 'danger') {
     openModal(
@@ -2859,7 +2956,7 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
         return;
       }
       const res = attempt(() => S.purchase(kind, id));
-      if (res === 'requested') toast(`We've asked ${S.user(u.parentId)?.name.split(' ')[0] || 'your grown-up'}. You'll get it when they say yes.`);
+      if (res === 'requested') toast(`We've asked ${S.carersOf(u).length > 1 ? 'your grown-ups' : first(S.user(u.parentId)) || 'your grown-up'}. You'll get it when they say yes.`);
       else if (res === 'already-requested') toast('You already asked for this one.');
       return;
     }
@@ -2899,10 +2996,11 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
     const u = S.me();
     openModal(
       `<h2>Edit profile</h2><form class="form"><label>Name<input name="name" required maxlength="40" value="${esc(u.name)}"></label>
+      <label>What should we call you? <small>Optional. Leave it empty and we use ${esc(callName({ ...u, callMe: '' }))}.</small><input name="callMe" maxlength="40" value="${esc(u.callMe || '')}" autocomplete="nickname"></label>
       <label>Bio<textarea name="bio" rows="3" maxlength="200">${esc(u.bio)}</textarea></label>
       <fieldset><legend>Profile picture</legend>${S.isChild(u) ? '<p class="muted small">Pick a picture for your page.</p>' : ''}${picturePicker('avatar', S.avatarChoices(u), u.avatar)}</fieldset>
       <div class="actions"><button class="btn">Save</button><button type="button" class="btn ghost" data-action="close-modal">Cancel</button></div></form>`,
-      (fd) => S.updateProfile({ name: fd.get('name'), bio: fd.get('bio'), avatar: fd.get('avatar') })
+      (fd) => S.updateProfile({ name: fd.get('name'), bio: fd.get('bio'), avatar: fd.get('avatar'), callMe: fd.get('callMe') })
     );
   }
 
@@ -3031,6 +3129,14 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
       feedbackModal();
     },
     'fb-filter': (d) => { ui.fbFilter = d.f; render(); },
+    theme: (d) => {
+      try { localStorage.setItem(THEME_KEY, d.t); } catch (e) { /* not kept */ }
+      applyTheme();
+      render();
+      document.querySelector('.account-menu')?.setAttribute('open', '');
+      document.querySelector(`.menu-theme [data-t="${d.t}"]`)?.focus();
+    },
+    'remove-carer': (d) => confirmModal(`Remove ${S.user(d.id).name}?`, `They will no longer be able to manage ${S.user(d.child).name}'s account.`, 'Remove', () => S.removeCarer(d.child, d.id)),
     'fb-done': (d) => fbToggleDone(d),
     tour: (d) => {
       document.querySelectorAll('.account-menu[open]').forEach((m) => m.removeAttribute('open'));
@@ -3313,6 +3419,13 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
         .catch((err) => toast(err.message, 'error'));
       return;
     }
+    if (el.dataset.change === 'reader-tint') {
+      readerPrefs.tint = el.value;
+      saveReaderPrefs();
+      ui.settingsOpen = isPhone();
+      render();
+      return;
+    }
     if (el.dataset.change === 'cp-book') {
       ui.cpBook = el.value;
       ui.cpName = document.querySelector('form[data-form=companion]')?.character.value || '';
@@ -3439,9 +3552,9 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
         location.hash = m === 'author' ? '#/author' : as === 'parent' ? '#/family' : '#/';
         setTimeout(() => startTour(as === 'parent' ? 'parent' : null), 250);
         if (!location.hash || location.hash === '#/') render();
-        toast(`Welcome back, ${S.me().name.split(' ')[0]}`);
+        toast(`Welcome back, ${callName(S.me())}`);
       } else if (kind === 'signup') {
-        const m = S.signUp({ name: fd.get('name'), email: fd.get('email'), password: fd.get('password'), as: fd.get('as') });
+        const m = S.signUp({ name: fd.get('name'), email: fd.get('email'), password: fd.get('password'), as: fd.get('as'), callMe: fd.get('callMe') });
         location.hash = m === 'author' ? '#/author/new' : '#/';
         S.firstSignIn();
         setTimeout(() => startTour(), 250);
@@ -3460,6 +3573,9 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
         if (!text) return;
         (ui.cpDraft ||= {})[form.dataset.id] = '';
         companionReply(form.dataset.id, text);
+      } else if (kind === 'add-carer') {
+        const id = S.addCarer(form.dataset.child, fd.get('email'));
+        toast(`${S.user(id).name} can now help look after ${S.user(form.dataset.child).name}'s account.`);
       } else if (kind === 'kid-family') {
         const kids = S.familyFor(fd.get('email'));
         if (!kids.length) throw new Error("We couldn't find young readers for that email. Check it with your grown-up.");
@@ -3521,7 +3637,7 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
         toast(`Added ${plural(ids.length, 'chapter')}`);
       }
     } catch (err) {
-      toast(err.message, 'error');
+      formError(form, err.message);
     }
   });
 
