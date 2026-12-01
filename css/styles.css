@@ -1,100 +1,80 @@
-/* Lamplight brand. Dusk blue and honey, Cormorant Garamond italic for
-   display and Karla for text. The site follows the reader's light or dark
-   setting; the children's section has its own "bedtime" palette.
-   See brand.html for the full brand. */
+/* Lamplight brand, applied in full (see brand.html, Direction 3).
+   One visual world for everyone: dusk blue grounds, honey for actions and
+   links, pillow white for text, Cormorant Garamond italic for display and
+   Karla for text. The children's section uses Lamplight's bedtime variant:
+   a moon-haze ground with an apricot moon and upright Karla headings. */
 :root {
-  --bg: #f4f0e6;          /* pillow */
-  --surface: #fffdf8;
-  --soft: #ebe7f1;
-  --ink: #262a45;         /* dusk */
-  --muted: #5d5f7a;
-  --line: #dedae7;
-  --link: #464c8a;
-  --accent: #262a45;
-  --accent-ink: #f4f0e6;
-  --accent-soft: #e7e4f3;
+  --bg: #262a45;          /* dusk */
+  --surface: #30355a;     /* lamp-lit panel */
+  --soft: #3a4070;
+  --ink: #f4f0e6;         /* pillow */
+  --muted: #aeadc9;       /* moon haze, dimmed */
+  --line: #434a74;
+  --link: #efcf86;        /* honey lamp */
+  --accent: #efcf86;
+  --accent-ink: #262a45;
+  --accent-soft: #3a3f66;
   --honey: #efcf86;
   --haze: #c6c3e2;
-  --star: #9e6f16;
-  --star-off: #8a849f;
-  --badge-ink: #ffffff;
-  --danger: #a8434b;
-  --ok: #2a6545;
-  --wait-bg: #f7e7bf;
-  --wait-ink: #6a4b10;
-  --hero-bg: #262a45;
+  --rose: #d9a6a8;
+  --star: #efcf86;
+  --star-off: #8a8fc0;
+  --danger: #eba3a5;
+  --ok: #a6dcb8;
+  --wait-bg: #4a4026;
+  --wait-ink: #f3dc9e;
+  --badge-ink: #262a45;
+  --hero-bg: #1d2037;     /* night sky */
   --hero-ink: #f4f0e6;
   --hero-muted: #c6c3e2;
   --hero-accent: #efcf86;
-  --backdrop: rgba(23, 25, 44, 0.55);
+  --backdrop: rgba(10, 11, 24, 0.7);
   --radius: 10px;
   --radius-lg: 14px;
+  --btn-radius: 6px;
+  --cover-radius: 2px 6px 6px 2px;
   --head: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
   --head-style: italic;
   --head-weight: 600;
   --body: 'Karla', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --shadow: 0 1px 2px rgba(38, 42, 69, 0.06), 0 6px 18px rgba(38, 42, 69, 0.08);
-  color-scheme: light;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) {
-    --bg: #1f2238; --surface: #2a2e4b; --soft: #343960; --ink: #f4f0e6; --muted: #aeadc9; --line: #3d4370;
-    --link: #efcf86; --accent: #efcf86; --accent-ink: #262a45; --accent-soft: #393e66; --star: #efcf86;
-    --danger: #e39a9c; --ok: #9fd4b0; --wait-bg: #4a4026; --wait-ink: #f3dc9e;
-    --hero-bg: #30355a; --backdrop: rgba(8, 9, 20, 0.65); --star-off: #7c81b3; --badge-ink: #1f2238;
-    --shadow: 0 1px 2px rgba(0, 0, 0, 0.25), 0 6px 18px rgba(0, 0, 0, 0.25);
-    color-scheme: dark;
-  }
-}
-:root[data-theme='dark'] {
-  --bg: #1f2238; --surface: #2a2e4b; --soft: #343960; --ink: #f4f0e6; --muted: #aeadc9; --line: #3d4370;
-  --link: #efcf86; --accent: #efcf86; --accent-ink: #262a45; --accent-soft: #393e66; --star: #efcf86;
-  --danger: #e39a9c; --ok: #9fd4b0; --wait-bg: #4a4026; --wait-ink: #f3dc9e;
-  --hero-bg: #30355a; --backdrop: rgba(8, 9, 20, 0.65); --star-off: #7c81b3; --badge-ink: #1f2238;
-  --shadow: 0 1px 2px rgba(0, 0, 0, 0.25), 0 6px 18px rgba(0, 0, 0, 0.25);
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.25), 0 8px 22px rgba(0, 0, 0, 0.3);
   color-scheme: dark;
 }
 
-/* Children's section: Lamplight's bedtime palette. Moon haze ground,
-   apricot moon, and upright Karla headings so every letter is easy to read. */
+/* Children's section: Lamplight's bedtime palette. */
 body.kids {
-  --bg: #ebe9f7;
+  --bg: #c6c3e2;          /* moon haze ground */
   --surface: #ffffff;
-  --soft: #dedbf1;
+  --soft: #dcd9f0;
   --ink: #262a45;
-  --muted: #555878;
-  --line: #d2cee9;
-  --link: #5a4fa0;
+  --muted: #45486a;
+  --line: #aeaad3;
+  --link: #3b3480;
   --accent: #f6b26b;      /* apricot moon */
   --accent-ink: #262a45;
   --accent-soft: #fde5c8;
-  --star: #b8651a;
-  --star-off: #8a84a8;
-  --hero-bg: linear-gradient(120deg, #c6c3e2, #f6c48b);
+  --star: #94490c;
+  --star-off: #686389;
+  --danger: #a8434b;
+  --ok: #2a6545;
+  --wait-bg: #f7e7bf;
+  --wait-ink: #6a4b10;
+  --badge-ink: #ffffff;
+  --hero-bg: linear-gradient(120deg, #e4e1f6, #f9cf9e);
   --hero-ink: #262a45;
   --hero-muted: #3c4062;
   --hero-accent: #262a45;
+  --backdrop: rgba(38, 42, 69, 0.55);
   --radius: 16px;
   --radius-lg: 22px;
+  --btn-radius: 12px;
+  --cover-radius: 14px;
   --head: 'Karla', system-ui, sans-serif;
   --head-style: normal;
   --head-weight: 700;
+  --shadow: 0 1px 2px rgba(38, 42, 69, 0.08), 0 8px 20px rgba(38, 42, 69, 0.12);
   font-size: 17px;
   color-scheme: light;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) body.kids {
-    --bg: #262a45; --surface: #30355a; --soft: #3a4070; --ink: #f4f0e6; --muted: #c6c3e2; --line: #474e80;
-    --link: #f6c48b; --accent-soft: #4b4160; --star: #f6c48b;
-    --hero-bg: linear-gradient(120deg, #3f4475, #6b5a7a); --hero-ink: #f4f0e6; --hero-muted: #dcd8ee; --hero-accent: #f6c48b;
-    color-scheme: dark;
-  }
-}
-:root[data-theme='dark'] body.kids {
-  --bg: #262a45; --surface: #30355a; --soft: #3a4070; --ink: #f4f0e6; --muted: #c6c3e2; --line: #474e80;
-  --link: #f6c48b; --accent-soft: #4b4160; --star: #f6c48b;
-  --hero-bg: linear-gradient(120deg, #3f4475, #6b5a7a); --hero-ink: #f4f0e6; --hero-muted: #dcd8ee; --hero-accent: #f6c48b;
-  color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
@@ -136,7 +116,7 @@ q { display: block; font-style: italic; color: var(--muted); quotes: '\201C' '\2
 .bar { max-width: 1180px; margin: 0 auto; display: flex; align-items: center; gap: 16px; padding: 10px 16px; }
 .brand { display: flex; align-items: center; gap: 9px; font-family: 'Cormorant Garamond', Georgia, serif; font-style: italic; font-weight: 600; font-size: 1.6rem; line-height: 1; color: var(--ink); text-decoration: none; white-space: nowrap; }
 .brand em { font: 700 0.68rem/1.5 var(--body); font-style: normal; background: var(--accent); color: var(--accent-ink); padding: 1px 8px; border-radius: 999px; }
-.logo { width: 34px; height: 34px; border-radius: 50%; background: #262a45; display: grid; place-items: center; flex-shrink: 0; }
+.logo { width: 34px; height: 34px; border-radius: 50%; background: #1d2037; display: grid; place-items: center; flex-shrink: 0; }
 .logo svg { width: 26px; height: 26px; }
 .logo { box-shadow: 0 0 0 1px var(--line); }
 body.kids .logo { background: #c6c3e2; --moon: #f6b26b; --book: #ffffff; --star-c: #ffffff; }
@@ -161,7 +141,7 @@ main > section, main > article > section { margin-bottom: 32px; }
 .foot { text-align: center; color: var(--muted); font-size: 0.8rem; padding: 18px 16px 28px; border-top: 1px solid var(--line); }
 
 /* buttons, chips, pills */
-.btn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--accent); background: var(--accent); color: var(--accent-ink); font: 600 0.92rem/1 var(--body); padding: 10px 14px; border-radius: var(--radius); cursor: pointer; text-decoration: none; white-space: nowrap; }
+.btn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--accent); background: var(--accent); color: var(--accent-ink); font: 600 0.92rem/1 var(--body); padding: 10px 14px; border-radius: var(--btn-radius); cursor: pointer; text-decoration: none; white-space: nowrap; }
 .btn:hover { filter: brightness(1.08); }
 .btn.small { padding: 6px 10px; font-size: 0.82rem; }
 .btn.ghost { background: transparent; color: var(--link); border-color: var(--line); }
@@ -198,7 +178,7 @@ textarea { resize: vertical; }
 .bc-title { font-weight: 600; line-height: 1.25; margin-top: 6px; }
 .bc-author, .bc-price { color: var(--muted); font-size: 0.85rem; }
 .bc-price { font-weight: 600; color: var(--ink); }
-.cover { --c: #2f5d50; position: relative; aspect-ratio: 2 / 3; width: 100%; border-radius: 4px 8px 8px 4px; padding: 18px 14px 14px 20px; display: flex; flex-direction: column; justify-content: space-between; color: #fff; overflow: hidden; transition: transform 0.15s;
+.cover { --c: #2f5d50; position: relative; aspect-ratio: 2 / 3; width: 100%; border-radius: var(--cover-radius); padding: 18px 14px 14px 20px; display: flex; flex-direction: column; justify-content: space-between; color: #fff; overflow: hidden; transition: transform 0.15s;
   background: linear-gradient(90deg, rgba(0, 0, 0, 0.25) 0 5%, rgba(255, 255, 255, 0.12) 5% 6%, transparent 6%), radial-gradient(circle at 80% 85%, rgba(255, 255, 255, 0.18) 0 18%, transparent 19%), var(--c);
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.15), 0 8px 18px rgba(0, 0, 0, 0.12); }
 .cover-title { font-family: 'Cormorant Garamond', Georgia, serif; font-style: italic; font-weight: 600; font-size: 1.2rem; line-height: 1.1; }

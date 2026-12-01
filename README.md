@@ -6,7 +6,7 @@ It is a static site with no build step and no dependencies: plain HTML, CSS and 
 
 ## Brand
 
-Bookpile uses the **Lamplight** brand: a crescent moon cradling an open book, dusk blue and honey colours, Cormorant Garamond italic for headings and Karla for text. The children's section uses Lamplight's bedtime palette of moon-haze lavender and apricot, with upright Karla headings. The site follows the reader's light or dark setting. `brand.html` shows all three brand directions that were considered.
+Bookpile uses the **Lamplight** brand: a crescent moon cradling an open book, dusk blue and honey colours, Cormorant Garamond italic for headings and Karla for text. The children's section uses Lamplight's bedtime palette of moon-haze lavender and apricot, with upright Karla headings. The whole site uses Lamplight's dusk-blue world (dusk #262A45 grounds, lamp-lit #30355A panels, honey #EFCF86 for buttons and links, pillow #F4F0E6 text), whatever the device's light or dark setting. `brand.html` shows all three brand directions that were considered.
 
 ## Run it
 
@@ -81,7 +81,7 @@ Adults can browse the children's section from the **Children's** tab.
 | File | What it does |
 |---|---|
 | `index.html` | Page shell |
-| `css/styles.css` | Styles, including the separate children's theme and dark mode |
+| `css/styles.css` | Styles: the Lamplight palette and the children's bedtime palette |
 | `js/seed.js` | Demo people, books and activity |
 | `js/thumbs.js` | Catalogue of profile pictures, badges and group pictures |
 | `js/kids-books.js` | The children's books |
