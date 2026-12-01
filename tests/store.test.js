@@ -399,3 +399,34 @@ test('your year in chapters', () => {
   assert.strictEqual(y.topAuthor.user.id, 'u_vance');
   assert.ok(y.words > 0 && y.chapters === 24);
 });
+
+test('signing in: readers, authors and young readers', () => {
+  Store.reset();
+  assert.strictEqual(Store.signedIn(), false); // the demo opens signed out
+  assert.throws(() => Store.signIn('maya@bookpile.demo', 'nope'));
+  assert.strictEqual(Store.signIn('Maya@Bookpile.demo ', 'bookpile'), 'reader');
+  assert.strictEqual(Store.mode(), 'reader');
+  assert.throws(() => Store.setMode('author')); // Maya is not an author
+  Store.signOut();
+  assert.strictEqual(Store.signIn('lblake@bookpile.demo', 'bookpile', 'author'), 'author');
+  Store.setMode('reader');
+  assert.strictEqual(Store.mode(), 'reader');
+  Store.signOut();
+  // young readers: grown-up's email, then picture and PIN
+  assert.deepStrictEqual(Store.familyFor('maya@bookpile.demo').map((k) => k.id), ['u_leo']);
+  assert.deepStrictEqual(Store.familyFor('nobody@example.com'), []);
+  assert.throws(() => Store.signInChild('u_leo', '0000'));
+  assert.strictEqual(Store.signInChild('u_leo', '1234'), 'kid');
+  assert.throws(() => Store.signIn('leo@bookpile.demo', 'bookpile')); // children have no password sign-in
+  Store.signOut();
+  // signing up, and a parent adding a child
+  assert.throws(() => Store.signUp({ name: 'Ann', email: 'maya@bookpile.demo', password: 'longenough' }));
+  assert.throws(() => Store.signUp({ name: 'Ann', email: 'ann@example.com', password: 'short' }));
+  assert.strictEqual(Store.signUp({ name: 'Ann', email: 'ann@example.com', password: 'longenough', as: 'author' }), 'author');
+  assert.ok(Store.me().isAuthor);
+  assert.throws(() => Store.addChild({ name: 'Bo', pin: '12' }));
+  const bo = Store.addChild({ name: 'Bo', pin: '4321', ageBand: 'picture' });
+  Store.signOut();
+  assert.strictEqual(Store.signInChild(bo, '4321'), 'kid');
+  assert.strictEqual(Store.me().parentId, Store.familyFor('ann@example.com')[0].parentId);
+});

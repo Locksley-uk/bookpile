@@ -871,12 +871,96 @@ const Store = (() => {
     return Thumbs.badges.map((b) => ({ ...b, earned: !!b.test(st) }));
   }
 
-  // ---------- accounts ----------
-  function switchUser(id) {
-    if (!user(id)) return;
-    s.currentUserId = id;
+  // ---------- signing in ----------
+  // A prototype: accounts live in this browser, and passwords are only
+  // scrambled, not securely hashed. A real launch needs a server for this.
+  function scramble(text, salt) {
+    let h = 2166136261;
+    for (const ch of `${salt}:${text}`) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
+    return h.toString(36);
+  }
+  const normEmail = (e) => String(e || '').trim().toLowerCase();
+  const signedIn = () => !!s.currentUserId && !!user(s.currentUserId);
+  const mode = () => (signedIn() ? s.mode || (isChild(me()) ? 'kid' : 'reader') : null);
+  function startSession(u, m) {
+    s.currentUserId = u.id;
+    s.mode = m;
     deliverReleases();
     commit();
+    return m;
+  }
+  /** Sign in a reader or author by email and password. Returns the mode. */
+  function signIn(email, password, as = 'reader') {
+    const u = users().find((x) => !isChild(x) && x.email === normEmail(email));
+    if (!u || u.password !== scramble(password, u.email)) fail('That email and password do not match.');
+    return startSession(u, as === 'author' ? 'author' : 'reader');
+  }
+  /** Young readers: their grown-up's email shows the family, then a picture and PIN. */
+  function familyFor(email) {
+    const parent = users().find((x) => !isChild(x) && x.email === normEmail(email));
+    return parent ? childrenOf(parent.id) : [];
+  }
+  function signInChild(childId, pin) {
+    const c = user(childId);
+    if (!c || !isChild(c)) fail('Pick your picture first.');
+    if (!c.pin || c.pin !== scramble(String(pin || '').trim(), c.id)) fail("That PIN isn't right. Try again, or ask your grown-up.");
+    return startSession(c, 'kid');
+  }
+  function signOut() {
+    s.currentUserId = null;
+    s.mode = null;
+    commit();
+  }
+  function setMode(m) {
+    const u = me();
+    if (!u || isChild(u)) return;
+    if (m === 'author' && !u.isAuthor) fail('Set up your author account first.');
+    s.mode = m === 'author' ? 'author' : 'reader';
+    commit();
+  }
+  function signUp({ name, email, password, as }) {
+    name = String(name || '').trim();
+    email = normEmail(email);
+    if (!name) fail('Enter your name.');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail('Enter an email address like name@example.com.');
+    if (users().some((x) => x.email === email)) fail('There is already an account with that email. Sign in instead.');
+    if (String(password || '').length < 8) fail('Choose a password of at least 8 characters.');
+    const id = createUser({ name, type: 'adult' });
+    const u = user(id);
+    u.email = email;
+    u.password = scramble(password, email);
+    if (as === 'author') u.isAuthor = true;
+    return startSession(u, as === 'author' ? 'author' : 'reader');
+  }
+  /** A parent adds a young reader with a 4-digit PIN. */
+  function addChild({ name, pin, ageBand }) {
+    const u = me();
+    if (!u || isChild(u)) fail('Only grown-ups can add a young reader.');
+    if (!/^\d{4}$/.test(String(pin || ''))) fail('Choose a PIN of 4 numbers.');
+    name = String(name || '').trim();
+    if (!name) fail('Enter their name.');
+    const palette = ['#e4572e', '#2e86ab', '#7a9e1f', '#c0702a', '#6b3fa0'];
+    const c = { id: uid('u'), name: name.slice(0, 40), handle: name.toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 12) + Math.floor(Math.random() * 90 + 10), type: 'child', parentId: u.id, color: palette[childrenOf(u.id).length % palette.length], bio: '', isAuthor: false, friends: [], joined: now(), allowance: 0, approveFriends: true, ageBand: AGE_BANDS[ageBand] ? ageBand : null, avatar: 'reader-child' };
+    c.pin = scramble(pin, c.id);
+    s.users[c.id] = c;
+    lib(c.id);
+    commit();
+    return c.id;
+  }
+  function setChildPin(childId, pin) {
+    const c = user(childId);
+    if (!c || c.parentId !== me()?.id) fail('You can only change your own children\'s PINs.');
+    if (!/^\d{4}$/.test(String(pin || ''))) fail('Choose a PIN of 4 numbers.');
+    c.pin = scramble(pin, c.id);
+    commit();
+  }
+
+  // ---------- accounts ----------
+  /** Demo shortcut (tests and the demo account list): sign straight in as someone. */
+  function switchUser(id) {
+    const u = user(id);
+    if (!u) return;
+    return startSession(u, isChild(u) ? 'kid' : 'reader');
   }
   function createUser({ name, type, parentId, bio }) {
     name = String(name || '').trim();
@@ -1140,6 +1224,7 @@ const Store = (() => {
     friendStatus, sendFriendRequest, respondFriendRequest, cancelFriendRequest, unfriend, incomingRequests, outgoingRequests, discoverPeople,
     group, groupsOf, createGroup, addToGroup, removeFromGroup, renameGroup, deleteGroup,
     switchUser, createUser, updateProfile, avatarChoices, setGroupPicture, badgesFor,
+    signedIn, mode, signIn, familyFor, signInChild, signOut, setMode, signUp, addChild, setChildPin, scramble,
     becomeAuthor, createBook, updateBook, deleteBook, addChapter, addChapters, updateChapter, deleteChapter, moveChapter, booksBy, authorStats, salesOfBook,
     splitManuscript, SHELVES,
   };

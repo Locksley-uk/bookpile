@@ -16,9 +16,15 @@ Open `index.html` in a browser, or serve the folder:
 python3 -m http.server 8000
 ```
 
-Then visit http://localhost:8000. Use **Switch** in the header to see the site as different people. There are no passwords in the demo.
+Then visit http://localhost:8000. The site opens on the sign-in page, with three ways in:
 
-| Try it as | To see |
+- **Reader**: email and password. Lands on Discover.
+- **Author**: email and password. Lands on the author dashboard, with a menu for writing (Dashboard, New book, Inbox). Authors can switch between writing and reading from the menu under their picture.
+- **Young reader**: their grown-up's email, then they tap their picture and enter a 4-number PIN. They only ever see the children's section.
+
+Every demo grown-up's password is `bookpile`, and the sign-in page lists the demo accounts. Children's PINs: Leo `1234` (Maya's family), Zara `2468` (Priya's), Sam `1357` (Daniel's). Anyone can create a reader or author account; parents add young readers, with their PIN, from the **Family** page. This is a prototype, so accounts live in the browser and passwords are only scrambled, not securely stored.
+
+| Sign in as | To see |
 |---|---|
 | Maya Okafor | A reader with friends, groups, a recommendation inbox and a request from her child |
 | An author such as L. Blake, A. Vance or Hana Mori (under **Authors** in the switcher) | The author dashboard, with sales and books |

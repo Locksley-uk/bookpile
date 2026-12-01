@@ -7,7 +7,7 @@
    (adult books) and 'K' is img/sheets/kids-covers.webp (children's books).
    tools/crop_covers.py uses it to cut the covers out. */
 const Seed = (() => {
-  const VERSION = 8;
+  const VERSION = 9;
   const DAY = 86400000;
 
   const readers = [
@@ -579,6 +579,16 @@ Quantum computers try to put superposition to work. Physicists still argue about
       { id: 'g_dragons', name: 'Dragon Readers', ownerId: 'u_leo', picture: 'kids-reading-group', members: ['u_leo', 'u_zara', 'u_sam'], createdAt: now - 10 * DAY }
     );
     extras(s, now);
+    // sign-in details for the demo: every grown-up's password is "bookpile",
+    // and young readers sign in with a PIN their grown-up set.
+    const scr = (text, salt) => { let h = 2166136261; for (const ch of `${salt}:${text}`) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0; return h.toString(36); };
+    const PINS = { u_leo: '1234', u_zara: '2468', u_sam: '1357' };
+    for (const u of Object.values(s.users)) {
+      if (u.type === 'child') u.pin = scr(PINS[u.id] || '0000', u.id);
+      else { u.email = `${u.handle}@bookpile.demo`; u.password = scr('bookpile', u.email); }
+    }
+    s.currentUserId = null; // the demo opens on the sign-in page
+    s.mode = null;
     return s;
   }
 

@@ -171,6 +171,16 @@
   };
 
   function render() {
+    if (!S.signedIn()) {
+      bk = null;
+      document.body.classList.toggle('kids', ui.loginTab === 'kid');
+      document.body.classList.remove('child-account');
+      headerEl.innerHTML = `<div class="bar"><a class="brand" href="#/"><span class="logo" aria-hidden="true"><svg viewBox="0 0 64 64"><use href="#mark"/></svg></span>Bookpile</a></div>`;
+      main.innerHTML = loginPage();
+      document.title = 'Sign in · Bookpile';
+      main.querySelector('[autofocus]')?.focus();
+      return;
+    }
     S.deliverReleases();
     const u = S.me();
     const { parts, query } = parse();
@@ -229,19 +239,31 @@
     const u = S.me();
     const child = S.isChild(u);
     const unread = S.unreadCount(u.id);
+    const writing = S.mode() === 'author';
+    const path = parse().parts.join('/');
     const links = child
       ? [['', 'Home'], ['library', 'My books'], ['friends', 'Friends'], ['inbox', 'Inbox', unread]]
-      : [['', 'Discover'], ['kids', "Children's"], ['library', 'Library'], ['friends', 'Friends'], ['inbox', 'Inbox', unread], ...(S.childrenOf(u.id).length ? [['family', 'Family']] : []), S.isAdmin(u) ? ['review', 'Review', S.reviewQueue().length] : ['author', 'Authors']];
-    const nav = links
-      .map(([p, label, n]) => `<a href="#/${p}" class="${page === p || (p === 'kids' && kids && !child && ['book', 'read', 'kids'].includes(page)) ? 'active' : ''}">${label}${n ? ` <b class="badge">${n}</b>` : ''}</a>`)
-      .join('');
+      : writing
+        ? [['author', 'Dashboard'], ['author/new', 'New book'], ['inbox', 'Inbox', unread], [`profile/${u.id}`, 'Profile'], ['', 'Bookshop']]
+        : [['', 'Discover'], ['kids', "Children's"], ['library', 'Library'], ['friends', 'Friends'], ['inbox', 'Inbox', unread], ...(S.childrenOf(u.id).length ? [['family', 'Family']] : []), ...(S.isAdmin(u) ? [['review', 'Review', S.reviewQueue().length]] : [])];
+    const isActive = (p) => (writing ? path === p || (p === 'author' && path.startsWith('author/book')) || (p === '' && !path) : page === p || (p === 'kids' && kids && !child && ['book', 'read', 'kids'].includes(page)));
+    const nav = links.map(([p, label, n]) => `<a href="#/${p}" class="${isActive(p) ? 'active' : ''}">${label}${n ? ` <b class="badge">${n}</b>` : ''}</a>`).join('');
     return `<div class="bar">
       <a class="brand" href="#/"><span class="logo" aria-hidden="true"><svg viewBox="0 0 64 64"><use href="#mark"/></svg></span>Bookpile${child || kids ? '<em>Kids</em>' : ''}</a>
       <nav aria-label="Main">${nav}</nav>
       <div class="me">
         ${child && u.allowance ? `<span class="pill pocket" title="Pocket money left this month">${pounds(S.allowanceLeft(u.id))} left</span>` : ''}
-        <a href="#/profile/${u.id}" class="me-link" title="Your profile">${avatar(u, 'sm')}<span class="me-name">${esc(u.name)}</span></a>
-        <button class="btn ghost small" data-action="switch-user">Switch</button>
+        <details class="account-menu">
+          <summary class="me-link" aria-label="Your account">${avatar(u, 'sm')}<span class="me-name">${esc(u.name)}</span></summary>
+          <div class="menu" role="menu">
+            <p class="menu-who"><b>${esc(u.name)}</b><small>${child ? 'Young reader' : writing ? 'Signed in as an author' : 'Signed in as a reader'}</small></p>
+            <a href="#/profile/${u.id}" role="menuitem">Your profile</a>
+            ${!child && u.isAuthor ? `<button data-action="mode" data-mode="${writing ? 'reader' : 'author'}" role="menuitem">${writing ? 'Switch to reading' : 'Switch to writing'}</button>` : ''}
+            ${!child && !u.isAuthor && !S.isAdmin(u) ? '<a href="#/author" role="menuitem">Publish your writing</a>' : ''}
+            ${!child && S.childrenOf(u.id).length ? '<a href="#/family" role="menuitem">Family</a>' : ''}
+            <button data-action="sign-out" role="menuitem">Sign out</button>
+          </div>
+        </details>
       </div>
     </div>
     ${kids && !child ? `<div class="section-banner">You're in the children's section. Books here are written for young readers. <a href="#/">Back to the main section</a></div>` : ''}`;
@@ -1199,7 +1221,12 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
     const u = S.me();
     if (S.isChild(u)) return blocked();
     const kids = S.childrenOf(u.id);
-    if (!kids.length) return `<h1>Family</h1>${empty('Create a young reader account from <b>Switch</b>, then manage it here.')}`;
+    const addForm = `<section class="panel"><h2>Add a young reader</h2><p class="muted small">They sign in with your email, their picture and a PIN. They only see the children's section.</p>
+      <form class="form" data-form="add-child"><div class="row"><label>Their name<input name="name" required maxlength="40" autocomplete="off"></label>
+      <label>Age band<select name="ageBand"><option value="">Any age</option>${Object.entries(S.AGE_BANDS).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select></label>
+      <label>PIN<input name="pin" required inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" placeholder="4 numbers"></label></div>
+      <div class="actions"><button class="btn small">Add young reader</button></div></form></section>`;
+    if (!kids.length) return `<h1>Family</h1>${addForm}`;
     return `<h1>Family</h1><p class="muted">Settings and a reading summary for each of your children.</p>
       <div class="family">${kids
         .map((c) => {
@@ -1229,12 +1256,80 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
                 <label>Pocket money each month (£)<input type="number" name="allowance" min="0" max="50" step="0.5" value="${(c.allowance || 0).toFixed(2)}"><small>${c.allowance ? `£${left.toFixed(2)} left this month. Books within this are bought straight away; anything more comes to you to approve.` : 'At £0, every book comes to you to approve.'}</small></label>
                 <label>Age band<select name="ageBand"><option value="">Any age</option>${Object.entries(S.AGE_BANDS).map(([k, l]) => `<option value="${k}" ${c.ageBand === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select><small>Sets the shelves ${esc(c.name)} sees first.</small></label>
               </div>
+              <label>New PIN <small>Optional. ${first(c)} signs in with your email, their picture and a 4-number PIN.</small><input name="pin" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" placeholder="4 numbers"></label>
               <label class="radio"><input type="checkbox" name="approveFriends" ${c.approveFriends !== false ? 'checked' : ''}> Ask me before ${esc(c.name)} makes a new friend</label>
               <div class="actions"><button class="btn small">Save settings</button></div>
             </form>
           </article>`;
         })
-        .join('')}</div>`;
+        .join('')}</div>${addForm}`;
+  }
+
+  // ---------- signing in ----------
+  const DEMO = {
+    reader: [['maya@bookpile.demo', 'Maya Okafor', 'Reader and parent'], ['dreyes@bookpile.demo', 'Daniel Reyes', 'Reader'], ['msrivera@bookpile.demo', 'Ms Rivera', 'Teacher'], ['bookpileteam@bookpile.demo', 'Bookpile Team', "Checks children's books"]],
+    author: [['lblake@bookpile.demo', 'L. Blake', 'Mysteries'], ['avance@bookpile.demo', 'A. Vance', 'Science fiction'], ['hanamori@bookpile.demo', 'Hana Mori', "Children's books"], ['ajcarson@bookpile.demo', 'A.J. Carson', "Children's books"]],
+    kid: [['maya@bookpile.demo', "Maya's family", 'Leo, PIN 1234'], ['priya@bookpile.demo', "Priya's family", 'Zara, PIN 2468'], ['dreyes@bookpile.demo', "Daniel's family", 'Sam, PIN 1357']],
+  };
+  function loginPage() {
+    const tab = ui.loginTab || 'reader';
+    const tabs = [['reader', 'Reader'], ['author', 'Author'], ['kid', 'Young reader']];
+    let body;
+    if (tab === 'kid') body = kidLogin();
+    else if (ui.signup) {
+      body = `<form class="form" data-form="signup">
+        <h2>Create your account</h2>
+        <label>Your name<input name="name" required maxlength="40" autocomplete="name" autofocus></label>
+        <label>Email<input name="email" type="email" required autocomplete="email"></label>
+        <label>Password <small>At least 8 characters</small><input name="password" type="password" required minlength="8" autocomplete="new-password"></label>
+        <fieldset><legend>I want to</legend>
+          <label class="radio"><input type="radio" name="as" value="reader" ${tab === 'reader' ? 'checked' : ''}> Read, and share books with friends</label>
+          <label class="radio"><input type="radio" name="as" value="author" ${tab === 'author' ? 'checked' : ''}> Publish my writing (I can read too)</label>
+        </fieldset>
+        <div class="actions"><button class="btn">Create account</button><button type="button" class="btn ghost" data-action="show-signup" data-on="">I already have an account</button></div>
+        <p class="muted small">Young readers' accounts are set up by their grown-up, from the Family page.</p>
+      </form>`;
+    } else {
+      body = `<form class="form" data-form="login">
+        <h2>${tab === 'author' ? 'Sign in to write' : 'Sign in to read'}</h2>
+        <input type="hidden" name="as" value="${tab}">
+        <label>Email<input name="email" type="email" required autocomplete="username" autofocus></label>
+        <label>Password<input name="password" type="password" required autocomplete="current-password"></label>
+        <div class="actions"><button class="btn">${tab === 'author' ? 'Sign in as an author' : 'Sign in'}</button><button type="button" class="btn ghost" data-action="show-signup" data-on="1">Create an account</button></div>
+      </form>
+      <details class="demo-accounts" open><summary>Demo accounts</summary><p class="muted small">Every demo password is <b>bookpile</b>. Tap one to sign in.</p>
+        <ul>${DEMO[tab].map(([email, name, what]) => `<li><button class="person-btn" data-action="demo-login" data-email="${email}"><span><b>${esc(name)}</b><small>${esc(what)} · ${esc(email)}</small></span></button></li>`).join('')}</ul></details>`;
+    }
+    return `<section class="login">
+      <div class="login-intro">
+        <svg class="login-mark" viewBox="0 0 64 64" aria-hidden="true"><use href="#mark"/></svg>
+        <h1>${tab === 'kid' ? 'Hello! Ready to read?' : 'One more chapter?'}</h1>
+        <p>${tab === 'kid' ? 'Sign in with your picture and your secret PIN.' : tab === 'author' ? 'Publish books and chapters, set your prices, schedule new chapters and meet your readers.' : 'Buy a book or just the chapter you want, read it as a book you can turn the pages of, and share it with friends.'}</p>
+      </div>
+      <div class="login-card panel">
+        <div class="tabs" role="tablist" aria-label="Sign in as">${tabs.map(([k, l]) => `<button role="tab" class="tab ${tab === k ? 'on' : ''}" aria-selected="${tab === k}" data-action="login-tab" data-tab="${k}">${l}</button>`).join('')}</div>
+        ${body}
+        <p class="muted small login-note">This is a prototype: accounts are kept in this browser only.</p>
+      </div>
+    </section>`;
+  }
+  function kidLogin() {
+    if (!ui.kidFamily)
+      return `<form class="form" data-form="kid-family">
+        <h2>Who's reading?</h2>
+        <label>Your grown-up's email<input name="email" type="email" required autocomplete="off" autofocus></label>
+        <div class="actions"><button class="btn">Next</button></div>
+      </form>
+      <details class="demo-accounts" open><summary>Demo families</summary><ul>${DEMO.kid.map(([email, name, what]) => `<li><button class="person-btn" data-action="kid-family" data-email="${email}"><span><b>${esc(name)}</b><small>${esc(what)}</small></span></button></li>`).join('')}</ul></details>`;
+    const kids = S.familyFor(ui.kidFamily);
+    if (!ui.kidPick)
+      return `<h2>Tap your picture</h2><ul class="kid-pick">${kids.map((k) => `<li><button class="kid-btn" data-action="kid-pick" data-id="${k.id}">${avatar(k, 'xl')}<b>${esc(k.name)}</b></button></li>`).join('')}</ul>
+        <p class="actions"><button class="btn ghost small" data-action="kid-back">Back</button></p>`;
+    const k = S.user(ui.kidPick);
+    const dots = Array.from({ length: 4 }, (_, i) => `<span class="pin-dot ${i < (ui.pin || '').length ? 'on' : ''}"></span>`).join('');
+    return `<div class="pin-entry"><div class="pin-who">${avatar(k, 'xl')}<h2>Hi ${esc(k.name)}! What's your PIN?</h2></div>
+      <div class="pin-dots" role="status" aria-label="${(ui.pin || '').length} of 4 numbers entered">${dots}</div>
+      <div class="pin-pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button class="pin-key" data-action="pin" data-key="${n}">${n}</button>`).join('')}<button class="pin-key ghost" data-action="kid-back" aria-label="Back">Back</button><button class="pin-key" data-action="pin" data-key="0">0</button><button class="pin-key ghost" data-action="pin" data-key="del" aria-label="Delete">⌫</button></div></div>`;
   }
 
   // ---------- your year in chapters ----------
@@ -1298,7 +1393,7 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
     const u = S.me();
     if (S.isChild(u)) return blocked('Publishing books is for grown-ups.');
     if (!u.isAuthor)
-      return `<section class="hero"><h1>Publish on Bookpile</h1>
+      return `<section class="hero">${heroMark}<h1>Publish on Bookpile</h1>
         <p>Upload a whole book or one chapter at a time. Set a price for the full book and a separate price for each chapter, or make any of them free. Readers can download what they buy as an EPUB.</p>
         <p><button class="btn" data-action="become-author">Set up my author account</button></p></section>`;
     if (sub === 'book') return bookEditor(S.book(id));
@@ -1944,7 +2039,71 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
     }),
     deny: (d) => attempt(() => S.resolveRequest(d.req, false)),
     'edit-profile': () => profileModal(),
-    'become-author': () => attempt(() => S.becomeAuthor()),
+    'become-author': () => attempt(() => {
+      S.becomeAuthor();
+      S.setMode('author');
+      toast('Your author account is ready. Start with a new book.');
+    }),
+    mode: (d) => attempt(() => {
+      S.setMode(d.mode);
+      location.hash = d.mode === 'author' ? '#/author' : '#/';
+    }),
+    'sign-out': () => {
+      S.signOut();
+      ui.loginTab = 'reader';
+      ui.kidFamily = null;
+      ui.kidPick = null;
+      history.replaceState(null, '', '#/');
+      render();
+    },
+    'login-tab': (d) => {
+      ui.loginTab = d.tab;
+      ui.signup = false;
+      render();
+    },
+    'show-signup': (d) => {
+      ui.signup = !!d.on;
+      render();
+    },
+    'demo-login': (d) => {
+      const f = main.querySelector('form[data-form=login]');
+      f.email.value = d.email;
+      f.password.value = 'bookpile';
+      f.requestSubmit();
+    },
+    'kid-family': (d) => {
+      ui.kidFamily = d.email;
+      ui.kidPick = null;
+      ui.pin = '';
+      render();
+    },
+    'kid-pick': (d) => {
+      ui.kidPick = d.id;
+      ui.pin = '';
+      render();
+    },
+    'kid-back': () => {
+      if (ui.kidPick) ui.kidPick = null;
+      else ui.kidFamily = null;
+      ui.pin = '';
+      render();
+    },
+    pin: (d) => {
+      if (d.key === 'del') ui.pin = (ui.pin || '').slice(0, -1);
+      else if ((ui.pin || '').length < 4) ui.pin = (ui.pin || '') + d.key;
+      if (ui.pin.length === 4) {
+        const ok = attempt(() => S.signInChild(ui.kidPick, ui.pin));
+        ui.pin = '';
+        if (ok) {
+          ui.kidFamily = null;
+          ui.kidPick = null;
+          location.hash = '#/';
+          toast(`Hello, ${S.me().name}!`);
+          return;
+        }
+      }
+      render();
+    },
     publish: (d) => attempt(() => {
       S.updateBook(d.id, { published: !!d.on });
       const b = S.book(d.id);
@@ -2034,6 +2193,11 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && !modalRoot.hidden) closeModal();
+    if (!S.signedIn() && ui.kidPick && /^[0-9]$|^Backspace$/.test(e.key)) {
+      e.preventDefault();
+      actions.pin({ key: e.key === 'Backspace' ? 'del' : e.key });
+      return;
+    }
     if (bk && modalRoot.hidden && !e.target.closest('input, textarea, select, [contenteditable]') && !e.altKey && !e.metaKey && !e.ctrlKey) {
       if (['ArrowRight', 'PageDown'].includes(e.key) || (e.key === ' ' && e.target.closest('#book'))) { e.preventDefault(); turnPage(1); }
       if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); turnPage(-1); }
@@ -2057,6 +2221,23 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
         S.updateBook(form.dataset.book, await bookPatch(fd));
         const b = S.book(form.dataset.book);
         toast(b.section === 'kids' && b.published && b.review === 'pending' ? 'Saved and sent to the Bookpile team for review' : 'Details saved');
+      } else if (kind === 'login') {
+        const m = S.signIn(fd.get('email'), fd.get('password'), fd.get('as'));
+        location.hash = m === 'author' ? (S.me().isAuthor ? '#/author' : '#/author') : '#/';
+        if (!location.hash || location.hash === '#/') render();
+        toast(`Welcome back, ${S.me().name.split(' ')[0]}`);
+      } else if (kind === 'signup') {
+        const m = S.signUp({ name: fd.get('name'), email: fd.get('email'), password: fd.get('password'), as: fd.get('as') });
+        location.hash = m === 'author' ? '#/author/new' : '#/';
+        toast(m === 'author' ? 'Welcome to Bookpile. Start your first book.' : 'Welcome to Bookpile');
+      } else if (kind === 'kid-family') {
+        const kids = S.familyFor(fd.get('email'));
+        if (!kids.length) throw new Error("We couldn't find young readers for that email. Check it with your grown-up.");
+        ui.kidFamily = fd.get('email');
+        render();
+      } else if (kind === 'add-child') {
+        const id = S.addChild({ name: fd.get('name'), pin: fd.get('pin'), ageBand: fd.get('ageBand') });
+        toast(`${S.user(id).name} can now sign in as a young reader with your email and their PIN.`);
       } else if (kind === 'review') {
         S.writeReview(form.dataset.book, { text: fd.get('text'), reaction: fd.get('reaction') });
         toast(S.isChild(S.me()) ? 'Thanks for telling us!' : 'Review posted');
@@ -2064,6 +2245,7 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
         S.postInGroup(form.dataset.group, form.dataset.chapter, { text: fd.get('text'), reaction: fd.get('reaction') });
       } else if (kind === 'child-settings') {
         S.setChildSettings(form.dataset.child, { allowance: fd.get('allowance'), ageBand: fd.get('ageBand'), approveFriends: fd.get('approveFriends') === 'on' });
+        if (fd.get('pin')) S.setChildPin(form.dataset.child, fd.get('pin'));
         toast('Settings saved');
       } else if (kind === 'review-decision') {
         const yes = fd.get('decision') === 'approve';
