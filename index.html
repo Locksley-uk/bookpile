@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bookpile</title>
+  <meta name="description" content="Buy and download whole ebooks or single chapters, see what friends are reading, and publish your own books.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500;1,600&family=Karla:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23262a45'/%3E%3Cmask id='m'%3E%3Crect width='64' height='64' fill='%23fff'/%3E%3Ccircle cx='38' cy='22' r='15'/%3E%3C/mask%3E%3Ccircle cx='30' cy='27' r='19' fill='%23efcf86' mask='url(%23m)'/%3E%3Cpath d='M12 46c7-3.5 14-3.5 20 0 6-3.5 13-3.5 20 0v8c-7-3.5-14-3.5-20 0-6-3.5-13-3.5-20 0z' fill='%23f4f0e6'/%3E%3C/svg%3E">
+  <meta name="theme-color" content="#262a45">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <!-- Lamplight logo mark: a crescent moon cradling an open book, with one star. -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <defs>
+      <mask id="crescent-cut"><rect width="64" height="64" fill="#fff"/><circle cx="38" cy="22" r="15" fill="#000"/></mask>
+      <symbol id="mark" viewBox="0 0 64 64">
+        <circle cx="30" cy="27" r="19" fill="var(--moon, #efcf86)" mask="url(#crescent-cut)"/>
+        <path d="M12 46c7-3.5 14-3.5 20 0 6-3.5 13-3.5 20 0v8c-7-3.5-14-3.5-20 0-6-3.5-13-3.5-20 0z" fill="var(--book, #f4f0e6)" stroke="var(--book-line, #262a45)" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M32 46v8" stroke="var(--book-line, #262a45)" stroke-width="2"/>
+        <path d="M49 10l1.6 3.6 3.6 1.6-3.6 1.6L49 20.4l-1.6-3.6-3.6-1.6 3.6-1.6z" fill="var(--star-c, #c6c3e2)"/>
+      </symbol>
+    </defs>
+  </svg>
+  <a class="skip" href="#main">Skip to content</a>
+  <header id="header"></header>
+  <main id="main" tabindex="-1"></main>
+  <footer class="foot">Bookpile prototype. All people, books and sales are demo data, kept in this browser only. No payments are taken.</footer>
+  <div id="modal" hidden></div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="js/epub.js"></script>
+  <script src="js/seed.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

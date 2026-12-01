@@ -1,0 +1,82 @@
+# Bookpile
+
+A prototype reading platform for adults and children. Readers can buy and download whole ebooks or single chapters, rate and recommend them, and see what their friends are reading and have in their book pile. Authors can upload books and chapters and set their own prices. Children have their own separate section.
+
+It is a static site with no build step and no dependencies: plain HTML, CSS and JavaScript.
+
+## Brand
+
+Bookpile uses the **Lamplight** brand: a crescent moon cradling an open book, dusk blue and honey colours, Cormorant Garamond italic for headings and Karla for text. The children's section uses Lamplight's bedtime palette of moon-haze lavender and apricot, with upright Karla headings. The site follows the reader's light or dark setting. `brand.html` shows all three brand directions that were considered.
+
+## Run it
+
+Open `index.html` in a browser, or serve the folder:
+
+```bash
+python3 -m http.server 8000
+```
+
+Then visit http://localhost:8000. Use **Switch** in the header to see the site as different people. There are no passwords in the demo.
+
+| Try it as | To see |
+|---|---|
+| Maya Okafor | A reader with friends, groups, a recommendation inbox and a request from her child |
+| An author such as L. Blake, A. Vance or Hana Mori (under **Authors** in the switcher) | The author dashboard, with sales and books |
+| Leo, Zara or Sam | A child's account, which shows only the children's section |
+
+## Features
+
+- **Books and chapters.** Each book has a full-book price, and each chapter has its own price. Either can be free (£0). Buying the book unlocks every chapter.
+- **Downloads.** Anything you own downloads as an EPUB 3 ebook (built in the browser by `js/epub.js`) or as plain text. You can download a whole book or one chapter.
+- **Reading online.** Free and owned chapters can be read on the site. Other chapters show a preview and a buy button.
+- **Ratings.** Rate books and individual chapters from 1 to 5 stars. Click your rating again to remove it.
+- **Recommendations.** Recommend a book or a single chapter to friends, with a note. They arrive in the recipient's inbox.
+- **Profiles.** Bio, Reading now, Book pile, Finished, ratings, friends, groups, and any books the person has written.
+- **Friends and groups.** Friend requests, a "What your friends are reading" view showing each friend's current books and book pile, an activity feed, and groups (for example a book club) showing every member's reading and pile, plus the books most piled in the group.
+- **Author section.** Create a book, add chapters by pasting text or uploading a `.txt`, `.md` or `.html` file, or upload a whole manuscript and have it split into chapters at headings like `Chapter 1: Title` or `# Title`. Set the book price and each chapter's price, reorder chapters, choose the main or children's section, and publish or unpublish. The dashboard shows sales, revenue and ratings.
+
+## The children's section
+
+The children's section has its own look and its own rules. The rules are enforced in `js/store.js`, not only hidden in the interface:
+
+- A child's account can see only children's books.
+- Children can be friends, form groups and swap recommendations only with other children.
+- Adults cannot add children as friends or see their profiles. The one exception is a parent, who can see their own child's profile, recommend children's books to them and buy books for them.
+- A child cannot buy anything. **Ask a grown-up** sends a request to their parent's inbox, and the parent approves or declines it.
+- A child cannot publish.
+
+Adults can browse the children's section from the **Children's** tab.
+
+## Code
+
+| File | What it does |
+|---|---|
+| `index.html` | Page shell |
+| `css/styles.css` | Styles, including the separate children's theme and dark mode |
+| `js/seed.js` | Demo people, books and activity |
+| `js/store.js` | State, saving to `localStorage`, rules and actions |
+| `js/epub.js` | EPUB and plain-text file builder, with a small zip writer |
+| `js/app.js` | Routing, pages, modals and event handling |
+| `tests/store.test.js` | Tests for the rules and the EPUB output |
+| `tools/crop_covers.py` | Cuts the book covers out of the cover sheet into `img/covers/` |
+| `img/covers/` | One cover image per adult book, named after the book's ID |
+
+## Book covers
+
+Each adult book shows the cover image at `img/covers/<book id>.jpg`, for example `img/covers/b_fog.jpg`. Until that file exists, the site draws a plain coloured cover with the title instead. The covers come from one sheet of 65 covers (5 rows by 13 columns). Each book's position on the sheet is its `grid` value in `js/seed.js`. To cut them out (needs Python with Pillow):
+
+```bash
+python3 tools/crop_covers.py path/to/cover-sheet.jpg
+```
+
+The four children's books keep their drawn covers.
+
+Run the tests with Node 18 or later:
+
+```bash
+node --test tests/*.test.js
+```
+
+## Limitations
+
+This is a prototype. Everything is saved in the browser's `localStorage`, so data is per browser and there is no real sign-in. Checkout is simulated and takes no payment. All people, books and text are fictional demo data, except the biography *FDR's Shadow*, which describes real events in Franklin D. Roosevelt's life. A real launch would need a backend with accounts, payments, file storage, parental consent and moderation.
