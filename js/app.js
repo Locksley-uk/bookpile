@@ -153,6 +153,21 @@
     return out;
   }
 
+  const ICONS = {
+    '': '<path d="M4 11l8-6 8 6v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"/>',
+    kids: '<circle cx="12" cy="8" r="3.2"/><path d="M5.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M17.5 4.5l.6 1.3 1.4.2-1 1 .2 1.4-1.2-.7-1.2.7.2-1.4-1-1 1.4-.2z"/>',
+    library: '<path d="M5 4h3v16H5zM10 4h3v16h-3z"/><path d="M15.2 5.2l2.9-.8 3.7 14.4-2.9.8z"/>',
+    friends: '<circle cx="9" cy="9" r="3"/><circle cx="16.5" cy="10" r="2.4"/><path d="M3.5 19c.6-3 2.8-4.6 5.5-4.6s4.9 1.6 5.5 4.6"/><path d="M14.6 15.2c2.4-.5 4.8.7 5.6 3.8"/>',
+    inbox: '<path d="M4 6h16v12H4z"/><path d="M4 7l8 6 8-6"/>',
+    family: '<path d="M12 20s-7-4.4-7-9.5A3.8 3.8 0 0 1 12 8a3.8 3.8 0 0 1 7 2.5C19 15.6 12 20 12 20z"/>',
+    review: '<path d="M6 4h9l3 3v13H6z"/><path d="M9 13l2 2 4-4"/>',
+    author: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
+    'author/new': '<path d="M12 5v14M5 12h14"/>',
+    profile: '<circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c.9-3.8 3.6-5.6 7-5.6s6.1 1.8 7 5.6"/>',
+  };
+  const icon = (key) => `<svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${ICONS[key] || ICONS[key.split('/')[0]] || ICONS['']}</svg>`;
+  const isPhone = () => window.matchMedia('(max-width: 760px)').matches;
+
   // ---------- router ----------
   function parse() {
     const h = location.hash.replace(/^#\/?/, '');
@@ -175,6 +190,7 @@
       bk = null;
       document.body.classList.toggle('kids', ui.loginTab === 'kid');
       document.body.classList.remove('child-account');
+      document.querySelector('body > .tabbar')?.remove();
       headerEl.innerHTML = `<div class="bar"><a class="brand" href="#/"><span class="logo" aria-hidden="true"><svg viewBox="0 0 64 64"><use href="#mark"/></svg></span>Bookpile</a></div>`;
       main.innerHTML = loginPage();
       document.title = 'Sign in · Bookpile';
@@ -225,7 +241,11 @@
     }
     document.body.classList.toggle('kids', kids);
     document.body.classList.toggle('child-account', S.isChild(u));
+    document.body.classList.toggle('reading', page === 'read');
     headerEl.innerHTML = header(page || '', kids);
+    document.querySelector('body > .tabbar')?.remove();
+    const tb = headerEl.querySelector('.tabbar');
+    if (tb) document.body.appendChild(tb);
     headerEl.querySelector('nav a.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     main.innerHTML = view;
     const bookEl = main.querySelector('#book');
@@ -248,6 +268,10 @@
         : [['', 'Discover'], ['kids', "Children's"], ['library', 'Library'], ['friends', 'Friends'], ['inbox', 'Inbox', unread], ...(S.childrenOf(u.id).length ? [['family', 'Family']] : []), ...(S.isAdmin(u) ? [['review', 'Review', S.reviewQueue().length]] : [])];
     const isActive = (p) => (writing ? path === p || (p === 'author' && path.startsWith('author/book')) || (p === '' && !path) : page === p || (p === 'kids' && kids && !child && ['book', 'read', 'kids'].includes(page)));
     const nav = links.map(([p, label, n]) => `<a href="#/${p}" class="${isActive(p) ? 'active' : ''}">${label}${n ? ` <b class="badge">${n}</b>` : ''}</a>`).join('');
+    // phones: a tab bar at the bottom; anything that does not fit is in the account menu
+    const tabs = links.filter(([p]) => !(p.startsWith('profile') && !writing)).slice(0, 5);
+    const short = { "Children's": 'Kids', 'Bookshop': 'Shop', 'New book': 'New' };
+    const tabbar = `<nav class="tabbar" aria-label="Main menu">${tabs.map(([p, label, n]) => `<a href="#/${p}" class="${isActive(p) ? 'active' : ''}" ${isActive(p) ? 'aria-current="page"' : ''}>${icon(p)}<span>${short[label] || label}</span>${n ? `<b class="badge">${n}</b>` : ''}</a>`).join('')}</nav>`;
     return `<div class="bar">
       <a class="brand" href="#/"><span class="logo" aria-hidden="true"><svg viewBox="0 0 64 64"><use href="#mark"/></svg></span>Bookpile${child || kids ? '<em>Kids</em>' : ''}</a>
       <nav aria-label="Main">${nav}</nav>
@@ -261,11 +285,13 @@
             ${!child && u.isAuthor ? `<button data-action="mode" data-mode="${writing ? 'reader' : 'author'}" role="menuitem">${writing ? 'Switch to reading' : 'Switch to writing'}</button>` : ''}
             ${!child && !u.isAuthor && !S.isAdmin(u) ? '<a href="#/author" role="menuitem">Publish your writing</a>' : ''}
             ${!child && S.childrenOf(u.id).length ? '<a href="#/family" role="menuitem">Family</a>' : ''}
+            ${links.filter(([p]) => !tabs.some(([t]) => t === p) && p !== 'family' && !p.startsWith('profile')).map(([p, label]) => `<a href="#/${p}" role="menuitem" class="phone-only">${label}</a>`).join('')}
             <button data-action="sign-out" role="menuitem">Sign out</button>
           </div>
         </details>
       </div>
     </div>
+    ${tabbar}
     ${kids && !child ? `<div class="section-banner">You're in the children's section. Books here are written for young readers. <a href="#/">Back to the main section</a></div>` : ''}`;
   }
 
@@ -553,7 +579,7 @@
     if (has) S.recordRead(c.id);
     const preview = String(c.content).split(/\n\s*\n/)[0];
     const p = readerPrefs;
-    const tools = `<div class="reader-tools" role="group" aria-label="Reading settings">
+    const toolsOpen = `<div class="reader-tools" role="group" aria-label="Reading settings">
         <button class="btn small ghost" data-action="reader" data-set="smaller" aria-label="Smaller text" ${p.size <= 0.85 ? 'disabled' : ''}>A−</button>
         <button class="btn small ghost" data-action="reader" data-set="bigger" aria-label="Bigger text" ${p.size >= 1.6 ? 'disabled' : ''}>A+</button>
         <button class="btn small ghost" data-action="reader" data-set="spacing" aria-pressed="${p.spacing === 'wide'}">Wider spacing</button>
@@ -561,6 +587,7 @@
         <button class="btn small ghost" data-action="reader" data-set="night" aria-pressed="${p.night}">Night mode</button>
         <button class="btn small ghost" data-action="reader" data-set="view">${p.view === 'scroll' ? 'Book view' : 'Scroll view'}</button>
       </div>`;
+    const tools = isPhone() ? `<details class="reader-settings" ${ui.settingsOpen ? 'open' : ''}><summary class="btn small ghost" aria-label="Reading settings">Aa<span class="sr"> reading settings</span></summary>${toolsOpen}</details>` : toolsOpen;
     const finished = S.shelfOf(u.id, b.id) === 'finished';
     if (p.view !== 'scroll') return bookReader(u, b, c, i, ids, tools);
     return `<article class="reader${p.night ? ' night' : ''}${p.font === 'easy' ? ' easy' : ''}${p.spacing === 'wide' ? ' wide' : ''}" style="--reader-size:${p.size}">
@@ -640,7 +667,7 @@
     const p = readerPrefs;
     return `<article class="reader book-mode${p.night ? ' night' : ''}${p.font === 'easy' ? ' easy' : ''}${p.spacing === 'wide' ? ' wide' : ''}" style="--reader-size:${p.size}">
       <div class="book-top">
-        <p class="eyebrow"><a href="#/book/${b.id}">${esc(b.title)}</a> · <span id="book-where">Chapter ${i + 1} of ${ids.length}</span></p>
+        <p class="eyebrow"><a href="#/book/${b.id}" class="back-link">${isPhone() ? '‹ ' : ''}${esc(b.title)}</a> · <span id="book-where">Chapter ${i + 1} of ${ids.length}</span></p>
         ${tools}
       </div>
       ${childListen(u, c)}
@@ -653,7 +680,7 @@
         <span id="book-count" class="muted small" aria-live="polite"></span>
         <button class="btn ghost" data-action="page" data-dir="1" aria-label="Next page">Next ›</button>
       </div>
-      <p class="muted small book-hint">Turn pages with the arrow keys, by clicking either side of the book, or by swiping.</p>
+      <p class="muted small book-hint">${isPhone() ? 'Swipe or tap either side to turn the page.' : 'Turn pages with the arrow keys, by clicking either side of the book, or by swiping.'}</p>
       <div id="book-below">${familyPanel(u, b, c)}</div>
     </article>`;
   }
@@ -757,7 +784,10 @@
     const keep = bk && bk.bookId === bookId ? bk : null;
     const W = el.clientWidth;
     const spread = W >= 860;
-    const ph = Math.round(Math.max(420, Math.min(window.innerHeight - 210, spread ? 700 : 640)));
+    const top = el.getBoundingClientRect().top + window.scrollY;
+    const ph = isPhone()
+      ? Math.round(Math.max(380, window.innerHeight - Math.min(top, 170) - 86))
+      : Math.round(Math.max(420, Math.min(window.innerHeight - 210, spread ? 700 : 640)));
     const pw = Math.round(Math.min(spread ? W / 2 : W, ph * (spread ? 0.72 : 0.7)));
     el.style.setProperty('--pw', `${pw}px`);
     el.style.setProperty('--ph', `${ph}px`);
@@ -860,6 +890,13 @@
     const below = document.getElementById('book-below');
     if (below) below.innerHTML = familyPanel(u, b, c);
   }
+  let wasPhone = isPhone();
+  window.addEventListener('resize', () => {
+    if (isPhone() !== wasPhone) {
+      wasPhone = isPhone();
+      render();
+    }
+  });
   // a new window size means a new page size: lay the book out again
   let resizeTimer;
   window.addEventListener('resize', () => {
@@ -1929,6 +1966,7 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
       if (d.set === 'night') p.night = !p.night;
       if (d.set === 'view') p.view = p.view === 'scroll' ? 'book' : 'scroll';
       saveReaderPrefs();
+      ui.settingsOpen = isPhone();
       render();
     },
     age: (d) => {

@@ -697,3 +697,49 @@ body.kids .login-mark { --moon: #f6b26b; --book: #ffffff; --star-c: #ffffff; }
 .account-menu .menu a:hover, .account-menu .menu button:hover { background: var(--soft); }
 .menu-who { padding: 6px 10px 10px; margin: 0 0 4px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; }
 .menu-who small { color: var(--muted); }
+
+/* ---------- mobile version ---------- */
+.tabbar { display: none; }
+.phone-only { display: none !important; }
+@media (max-width: 760px) {
+  .phone-only { display: block !important; }
+  /* compact header: logo and account; the menu moves to the tab bar */
+  #header nav[aria-label='Main']:not(.tabbar) { display: none; }
+  .bar { flex-wrap: nowrap; padding-top: max(8px, env(safe-area-inset-top, 0px)); }
+  .me { margin-left: auto; }
+  .tabbar { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; justify-content: space-around; background: color-mix(in srgb, var(--surface) 96%, transparent); backdrop-filter: blur(10px); border-top: 1px solid var(--line); padding: 6px max(6px, env(safe-area-inset-left, 0px)) max(6px, env(safe-area-inset-bottom, 0px)) max(6px, env(safe-area-inset-right, 0px)); }
+  .tabbar a { position: relative; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px 4px; min-height: 52px; border-radius: 12px; color: var(--muted); text-decoration: none; font: 600 0.72rem var(--body); }
+  .tabbar a.active { color: var(--accent); background: var(--accent-soft); }
+  body.kids .tabbar a.active { color: var(--ink); }
+  .tab-icon { width: 24px; height: 24px; }
+  .tabbar .badge { position: absolute; top: 2px; left: calc(50% + 6px); font-size: 0.64rem; }
+  main { padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px)); }
+  .toast { bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
+  .section-banner { font-size: 0.8rem; padding: 5px 12px; }
+  .foot { padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px)); }
+  /* immersive reading: no tab bar, the book fills the screen */
+  body.reading .tabbar, body.reading .foot { display: none; }
+  body.reading main { padding-top: 12px; padding-bottom: 16px; }
+  .reader-settings > summary { list-style: none; display: inline-flex; font-family: 'Cormorant Garamond', Georgia, serif; font-size: 1.05rem; font-weight: 700; }
+  .reader-settings > summary::-webkit-details-marker { display: none; }
+  .reader-settings[open] .reader-tools { margin-top: 10px; }
+  .book-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .book-top .eyebrow { margin: 0; }
+  .book-controls { margin-top: 10px; gap: 10px; }
+  .book-controls .btn { min-width: 96px; justify-content: center; }
+  .book-hint { margin-top: 4px; }
+  /* bigger tap targets */
+  .btn { min-height: 40px; }
+  .btn.small { min-height: 36px; padding: 8px 12px; }
+  .chip { min-height: 36px; padding: 8px 14px; }
+  input, select, textarea { font-size: 16px; } /* stops iOS zooming into form fields */
+  /* dialogs become bottom sheets */
+  #modal { place-items: end center; padding: 0; }
+  .modal { width: 100%; max-height: 88vh; border-radius: 20px 20px 0 0; padding: 18px 18px calc(18px + env(safe-area-inset-bottom, 0px)); animation: sheet-up 0.22s ease-out; }
+  .modal::before { content: ''; display: block; width: 40px; height: 4px; border-radius: 2px; background: var(--line); margin: -6px auto 12px; }
+  .account-menu .menu { position: absolute; right: 0; top: calc(100% + 8px); width: min(280px, calc(100vw - 32px)); min-width: 0; }
+  .hero { padding: 22px 18px; }
+  .hero h1 { font-size: 1.9rem; }
+}
+@keyframes sheet-up { from { transform: translateY(40px); opacity: 0.4; } }
+@media (prefers-reduced-motion: reduce) { .modal { animation: none; } }
