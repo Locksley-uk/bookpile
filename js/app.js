@@ -236,6 +236,7 @@
       friends: () => friends(),
       group: () => groupPage(S.group(a)),
       inbox: () => inboxPage(),
+      feedback: () => feedbackPage(),
       companion: () => (kids = S.isChild(u), a === 'new' ? companionNew(parts[2]) : a ? companionChat(S.companion(a)) : companionsPage()),
       family: () => familyPage(),
       year: () => yearPage(),
@@ -298,6 +299,8 @@
             ${!child && !u.isAuthor && !S.isAdmin(u) ? '<a href="#/author" role="menuitem">Publish your writing</a>' : ''}
             ${!child && S.childrenOf(u.id).length ? '<a href="#/family" role="menuitem">Family</a>' : ''}
             <button type="button" role="menuitem" data-action="tour">Take the tour</button>
+            <button type="button" role="menuitem" data-action="feedback">Send feedback</button>
+            ${fbCanReadAll(u) ? '<a href="#/feedback" role="menuitem">Feedback inbox</a>' : ''}
             ${!child && S.childrenOf(u.id).length ? '<button type="button" role="menuitem" data-action="tour" data-kind="parent">Tour of the family features</button>' : ''}
             ${links.filter(([p]) => !tabs.some(([t]) => t === p) && p !== 'family' && !p.startsWith('profile')).map(([p, label]) => `<a href="#/${p}" role="menuitem" class="phone-only">${label}</a>`).join('')}
             <button data-action="sign-out" role="menuitem">Sign out</button>
@@ -1845,6 +1848,199 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
   }
   const HELLO = 'Introduce yourself to me in character, in two or three sentences, then ask me something about the book.';
 
+  // ---------- feedback ----------
+  // Anyone can send feedback from any page. On the published Claude page each
+  // person's feedback goes to shared storage (one document per person) that
+  // only the artifact's owner reads. Elsewhere (GitHub Pages, a local file, or
+  // a visitor who may not write there) it is kept in this browser, and can be
+  // sent on as a GitHub issue.
+  const FB_KEY = 'bookpile.feedback';
+  const FB_REPO = 'https://github.com/Locksley-uk/bookpile/issues/new';
+  const FB_KINDS = [['idea', 'An idea'], ['problem', "Something's wrong"], ['praise', 'I like this'], ['other', 'Something else']];
+  const FB_KID_KINDS = [['praise', 'I loved it'], ['problem', 'Something was hard'], ['idea', 'I have an idea'], ['other', 'I got stuck']];
+  const FB_MOODS = [[1, '😞', 'Very unhappy'], [2, '🙁', 'Unhappy'], [3, '😐', 'Okay'], [4, '🙂', 'Happy'], [5, '😄', 'Very happy']];
+  const fb = { db: null, uid: null, owner: false, ready: false, all: null, unsub: null, timer: null, slow: false, queue: Promise.resolve() };
+  (window.claude?.use ? Promise.all([window.claude.use('db'), window.claude.use('user')]) : Promise.resolve([null, null]))
+    .catch(() => [null, null])
+    .then(async ([db, user]) => {
+      fb.db = db || null;
+      fb.uid = user ? await user.id() : null;
+      fb.owner = user ? !!(await user.isOwner()) : false;
+      fb.ready = true;
+      if (fb.owner && S.signedIn()) render(); // shows the inbox link
+    });
+  function fbLocal() {
+    try {
+      return JSON.parse(localStorage.getItem(FB_KEY) || '[]');
+    } catch (e) {
+      return [];
+    }
+  }
+  function fbSaveLocal(list) {
+    try {
+      localStorage.setItem(FB_KEY, JSON.stringify(list.slice(-200)));
+    } catch (e) {
+      /* private window: nothing kept */
+    }
+  }
+  const fbCanReadAll = (u) => fb.owner || (!!u && S.isAdmin(u));
+  function fbContext() {
+    const u = S.signedIn() ? S.me() : null;
+    const role = !u ? 'signed out' : S.isChild(u) ? 'young reader' : S.mode() === 'author' ? 'author' : S.childrenOf(u.id).length ? 'reader (parent)' : 'reader';
+    return { role, account: u ? u.name : '', device: isPhone() ? 'phone' : 'desktop' };
+  }
+  function feedbackModal() {
+    const kid = S.signedIn() && S.isChild(S.me());
+    const here = location.hash || '#/';
+    const kinds = kid ? FB_KID_KINDS : FB_KINDS;
+    openModal(`<form class="form fb-form" novalidate>
+      <h2>${kid ? 'Tell us what you think' : 'Send feedback'}</h2>
+      <p class="muted small">${kid ? 'Pick a face and what happened. Your grown-up can see this too.' : "What works, what doesn't, what you'd like next. We attach the page you're on and the kind of account you're using, nothing else."}</p>
+      <fieldset class="fb-moods"><legend>${kid ? 'How do you feel about Bookpile?' : 'How is Bookpile so far?'}</legend>
+        <div class="fb-row">${FB_MOODS.map(([v, face, l]) => `<label class="fb-mood" title="${l}"><input type="radio" name="mood" value="${v}" ${v === 4 ? 'checked' : ''}><span aria-hidden="true">${face}</span><span class="sr">${l}</span></label>`).join('')}</div>
+      </fieldset>
+      <fieldset class="fb-kinds"><legend>${kid ? 'What happened?' : 'What kind of feedback?'}</legend>
+        <div class="fb-row">${kinds.map(([v, l], i) => `<label class="chip-radio"><input type="radio" name="kind" value="${v}" ${i === 0 ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>
+      </fieldset>
+      ${kid ? '' : `<label>Your feedback<textarea name="text" rows="5" maxlength="2000" required placeholder="e.g. I couldn't find where my downloads go." autofocus></textarea></label>
+      <label class="radio"><input type="checkbox" name="withPage" checked> Include the page I'm on <small>(${esc(here)})</small></label>`}
+      <div class="actions"><button class="btn">${kid ? 'Send' : 'Send feedback'}</button><button type="button" class="btn ghost" data-action="close-modal">Cancel</button></div>
+    </form>`, async (fd, form) => {
+      const text = String(fd.get('text') || '').trim();
+      if (!kid && text.length < 3) {
+        form.querySelector('textarea').setCustomValidity('Write a few words first.');
+        form.querySelector('textarea').reportValidity();
+        form.querySelector('textarea').addEventListener('input', (e) => e.target.setCustomValidity(''), { once: true });
+        return false;
+      }
+      const kindLabel = (kinds.find(([v]) => v === fd.get('kind')) || kinds[0])[1];
+      const item = {
+        id: `fb_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+        at: Date.now(),
+        kind: String(fd.get('kind') || 'other'),
+        label: kindLabel,
+        mood: Number(fd.get('mood')) || null,
+        text: kid ? '' : text.slice(0, 2000),
+        page: kid || fd.get('withPage') ? here : '',
+        ...fbContext(),
+        status: 'new',
+      };
+      const sent = await fbSend(item);
+      fbSaveLocal([...fbLocal(), { ...item, sent }]);
+      fbThanks(item, sent);
+      return false;
+    });
+  }
+  /** Add an item to this person's document in shared storage. True when it was stored there. */
+  function fbSend(item) {
+    if (!fb.db || !fb.uid) return Promise.resolve(false);
+    const run = async () => {
+      const ref = fb.db.doc(`feedback/${fb.uid}`);
+      const snap = await ref.get();
+      const items = snap.exists && Array.isArray(snap.data().items) ? snap.data().items : [];
+      await ref.set({ items: [...items, item].slice(-200), updatedAt: Date.now() });
+      return true;
+    };
+    const attemptRun = () => run().catch(async (e) => {
+      if (e?.code === 'unavailable') { await new Promise((r) => setTimeout(r, 600 + Math.random() * 600)); return run().catch(() => false); }
+      return false; // not allowed to write here (a visitor from outside), or storage full
+    });
+    fb.queue = fb.queue.then(attemptRun, attemptRun);
+    return fb.queue;
+  }
+  function fbIssueUrl(item) {
+    const title = `Feedback: ${item.label}${item.text ? ` - ${item.text.slice(0, 60)}` : ''}`;
+    const body = `${item.text || '(no text)'}\n\n---\nHow it feels: ${item.mood ? FB_MOODS[item.mood - 1][2] : 'not given'}\nPage: ${item.page || 'not included'}\nAccount: ${item.role} on ${item.device}`;
+    return `${FB_REPO}?title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}`;
+  }
+  function fbThanks(item, sent) {
+    const kid = item.role === 'young reader';
+    modalRoot.querySelector('.modal').innerHTML = `<div class="fb-thanks">
+      <p class="fb-big" aria-hidden="true">${item.mood ? FB_MOODS[item.mood - 1][1] : '💛'}</p>
+      <h2>${kid ? 'Thank you!' : 'Thanks for the feedback'}</h2>
+      <p>${sent ? 'It has been sent to the Bookpile team.' : kid ? 'We saved it. Thank you for telling us!' : "It's saved in this browser. To make sure the team sees it, you can also post it on GitHub (you'll need a GitHub account)."}</p>
+      <div class="actions">${!sent && !kid ? `<a class="btn" href="${fbIssueUrl(item)}" target="_blank" rel="noopener">Post it on GitHub</a>` : ''}<button class="btn ${!sent && !kid ? 'ghost' : ''}" data-action="close-modal">Done</button></div>
+    </div>`;
+    modalRoot.querySelector('.modal .btn')?.focus();
+  }
+
+  /** The owner's inbox (and the Bookpile Team's, for what this browser holds). */
+  function fbSubscribe() {
+    if (fb.unsub || !fb.db || !fb.owner) return;
+    fb.timer = setTimeout(() => { fb.slow = true; if (parse().parts[0] === 'feedback') render(); }, 10000);
+    fb.unsub = fb.db.collection('feedback').onSnapshot(
+      (snap) => {
+        fb.all = snap.docs.flatMap((d) => (Array.isArray(d.data()?.items) ? d.data().items.map((it) => ({ ...it, who: d.id })) : []));
+        if (!snap.metadata.fromCache) { clearTimeout(fb.timer); fb.slow = false; }
+        if (parse().parts[0] === 'feedback') render();
+      },
+      () => { clearTimeout(fb.timer); fb.unsub = null; fb.all = fb.all || []; fb.error = true; if (parse().parts[0] === 'feedback') render(); },
+    );
+  }
+  function feedbackPage() {
+    const u = S.me();
+    if (!fbCanReadAll(u)) {
+      const mine = fbLocal().slice().reverse();
+      return `<section class="narrow"><h1>Your feedback</h1><p><button class="btn" data-action="feedback">Send feedback</button></p>
+        ${mine.length ? `<ul class="fb-list">${mine.map((it) => fbRow(it, false)).join('')}</ul>` : empty('You have not sent any feedback yet.')}</section>`;
+    }
+    fbSubscribe();
+    const shared = fb.owner ? fb.all : null;
+    const local = fbLocal().map((it) => ({ ...it, local: true }));
+    const items = [...(shared || []), ...local.filter((l) => !(shared || []).some((x) => x.id === l.id))].sort((a, b) => b.at - a.at);
+    const f = ui.fbFilter || 'all';
+    const shown = items.filter((it) => f === 'all' || (f === 'open' ? it.status !== 'done' : it.kind === f));
+    const count = (k) => items.filter((it) => (k === 'open' ? it.status !== 'done' : it.kind === k)).length;
+    const moods = items.filter((it) => it.mood);
+    const avg = moods.length ? moods.reduce((n, it) => n + it.mood, 0) / moods.length : 0;
+    return `<section class="fb-inbox">
+      <h1>Feedback inbox</h1>
+      <p class="muted">${fb.owner ? 'Everything people have sent from the published page, plus anything kept in this browser.' : 'Feedback kept in this browser. On the published Claude page, its owner sees what everyone has sent.'}</p>
+      ${fb.owner && !shared ? `<p class="note">${fb.slow ? "Can't reach the shared feedback yet. It will appear when it loads." : 'Loading feedback…'}</p>` : ''}
+      ${fb.error ? '<p class="note">The shared feedback could not be loaded in this view.</p>' : ''}
+      <div class="kpis small fb-kpis">
+        <div><span>All feedback</span><b>${items.length}</b></div>
+        <div><span>Still open</span><b>${count('open')}</b></div>
+        <div><span>Problems</span><b>${count('problem')}</b></div>
+        <div><span>How it feels</span><b>${avg ? FB_MOODS[Math.round(avg) - 1][1] : '–'}</b><small>${avg ? `${avg.toFixed(1)} of 5` : ''}</small></div>
+      </div>
+      <div class="genre-chips" role="group" aria-label="Show">${[['all', 'All'], ['open', 'Open'], ['problem', 'Problems'], ['idea', 'Ideas'], ['praise', 'Praise'], ['other', 'Other']].map(([k, l]) => `<button class="chip ${f === k ? 'on' : ''}" aria-pressed="${f === k}" data-action="fb-filter" data-f="${k}">${l}${k !== 'all' ? ` <small>${count(k)}</small>` : ''}</button>`).join('')}</div>
+      ${shown.length ? `<ul class="fb-list">${shown.map((it) => fbRow(it, true)).join('')}</ul>` : empty(items.length ? 'Nothing matches that filter.' : 'No feedback yet. It will appear here as people send it.')}
+    </section>`;
+  }
+  function fbRow(it, manage) {
+    const when = new Date(it.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    const canMark = manage && (it.local || fb.owner);
+    return `<li class="fb-item${it.status === 'done' ? ' done' : ''}">
+      <span class="fb-face" aria-label="${it.mood ? FB_MOODS[it.mood - 1][2] : 'No rating'}">${it.mood ? FB_MOODS[it.mood - 1][1] : '·'}</span>
+      <div class="fb-body">
+        <p class="fb-meta"><span class="pill tiny ${it.kind === 'problem' ? 'wait' : it.kind === 'praise' ? 'ok' : ''}">${esc(it.label || it.kind)}</span> <span class="muted small">${esc(it.role || '')}${it.device ? ` · ${esc(it.device)}` : ''} · ${when}${it.local ? ' · this browser' : ''}${it.sent === false && !manage ? ' · not sent' : ''}</span></p>
+        ${it.text ? `<p class="fb-text">${esc(it.text)}</p>` : ''}
+        ${it.page ? `<p class="muted small">On <a href="${esc(it.page)}">${esc(it.page)}</a></p>` : ''}
+        ${!manage && it.sent === false ? `<p class="small"><a href="${fbIssueUrl(it)}" target="_blank" rel="noopener">Post it on GitHub</a></p>` : ''}
+      </div>
+      ${canMark ? `<button class="btn small ghost" data-action="fb-done" data-id="${esc(it.id)}" data-who="${esc(it.who || '')}" data-local="${it.local ? 1 : ''}">${it.status === 'done' ? 'Reopen' : 'Mark done'}</button>` : ''}
+    </li>`;
+  }
+  async function fbToggleDone(d) {
+    if (d.local) {
+      const list = fbLocal();
+      const it = list.find((x) => x.id === d.id);
+      if (it) { it.status = it.status === 'done' ? 'new' : 'done'; fbSaveLocal(list); }
+    }
+    if (d.who && fb.db && fb.owner) {
+      try {
+        const ref = fb.db.doc(`feedback/${d.who}`);
+        const snap = await ref.get();
+        const items = (snap.data()?.items || []).map((x) => (x.id === d.id ? { ...x, status: x.status === 'done' ? 'new' : 'done' } : x));
+        await ref.update({ items });
+      } catch (e) {
+        toast('That change could not be saved. Try again.', 'error');
+      }
+    }
+    render();
+  }
+
   // ---------- the helper's tour ----------
   // After the first sign-in the helper shows people round: a spotlight on
   // each part of the page, with a note from the helper. Different stops for
@@ -2037,7 +2233,7 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
       <div class="login-card panel">
         <div class="tabs" role="tablist" aria-label="Sign in as">${tabs.map(([k, l]) => `<button role="tab" class="tab ${tab === k ? 'on' : ''}" aria-selected="${tab === k}" data-action="login-tab" data-tab="${k}">${l}</button>`).join('')}</div>
         ${body}
-        <p class="muted small login-note">This is a prototype: accounts are kept in this browser only.</p>
+        <p class="muted small login-note">This is a prototype: accounts are kept in this browser only. <button type="button" class="linkish" data-action="feedback">Send feedback</button></p>
       </div>
     </section>`;
   }
@@ -2690,6 +2886,12 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
     'ra-start': () => raStart(),
     'cp-source': (d) => { ui.cpOther = !!d.other; render(); },
     'cp-open': (d) => openHelper(d.book || pageBook()),
+    feedback: () => {
+      document.querySelectorAll('.account-menu[open]').forEach((m) => m.removeAttribute('open'));
+      feedbackModal();
+    },
+    'fb-filter': (d) => { ui.fbFilter = d.f; render(); },
+    'fb-done': (d) => fbToggleDone(d),
     tour: (d) => {
       document.querySelectorAll('.account-menu[open]').forEach((m) => m.removeAttribute('open'));
       startTour(d.kind || null);

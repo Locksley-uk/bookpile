@@ -890,3 +890,29 @@ body.kids .login-mark { --moon: #f6b26b; --book: #ffffff; --star-c: #ffffff; }
   .login-card .tabs { overflow: visible; gap: 0; }
   .login-card .tab { flex: 1 1 0; min-width: 0; padding: 10px 4px; font-size: 0.92rem; white-space: normal; text-align: center; line-height: 1.2; }
 }
+
+/* feedback */
+.fb-form fieldset { border: 0; padding: 0; margin: 0 0 12px; }
+.fb-form legend { font-weight: 600; margin-bottom: 6px; }
+.fb-row { display: flex; flex-direction: row; flex-wrap: wrap; gap: 6px; }
+.fb-row > label { display: inline-flex; flex: 0 0 auto; width: auto; font-weight: 500; }
+.fb-mood { position: relative; cursor: pointer; }
+.fb-mood input, .chip-radio input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.fb-mood span[aria-hidden] { display: grid; place-items: center; width: 46px; height: 46px; font-size: 1.6rem; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); filter: grayscale(0.7); opacity: 0.75; transition: transform 0.12s ease; }
+.fb-mood input:checked + span { filter: none; opacity: 1; border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); transform: scale(1.06); }
+.fb-mood input:focus-visible + span, .chip-radio input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+.chip-radio span { display: inline-block; padding: 7px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); cursor: pointer; }
+.chip-radio input:checked + span { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.fb-thanks { text-align: center; padding: 8px 4px; }
+.fb-thanks .actions { justify-content: center; }
+.fb-big { font-size: 3rem; margin: 0; }
+.fb-kpis { margin: 16px 0; }
+.fb-list { list-style: none; padding: 0; margin: 16px 0; display: grid; gap: 10px; }
+.fb-item { display: flex; gap: 14px; align-items: flex-start; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); }
+.fb-item.done { opacity: 0.6; }
+.fb-face { font-size: 1.6rem; line-height: 1; }
+.fb-body { flex: 1; min-width: 0; }
+.fb-body p { margin: 0 0 4px; }
+.fb-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.foot .linkish { margin-left: 4px; }
+@media (prefers-reduced-motion: reduce) { .fb-mood span[aria-hidden] { transition: none; } }
