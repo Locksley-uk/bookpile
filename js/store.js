@@ -790,6 +790,14 @@ const Store = (() => {
     delete s.companions[id];
     commit();
   }
+  /** The helper's tour runs once, on anyone's first sign-in. */
+  function firstSignIn() {
+    const u = me();
+    if (!u || u.toured) return false;
+    u.toured = true;
+    persist();
+    return true;
+  }
   /** The helper opens by itself once, on a grown-up's first sign-in. */
   function firstHelperVisit() {
     const u = me();
@@ -1284,7 +1292,7 @@ const Store = (() => {
     canDownload, freeAt, waitedFree, chapterCredit, bookPriceFor,
     lendTargets, lendBook, activeLoan, loanBy, borrowedBy,
     readTogether, togetherFor, addVoice, deleteVoice, voicesFor,
-    readUpTo, canReadCompanion, canUseHelper, companionsOf, companion, createCompanion, addCompanionMessages, resetCompanion, deleteCompanion, firstHelperVisit,
+    readUpTo, canReadCompanion, canUseHelper, companionsOf, companion, createCompanion, addCompanionMessages, resetCompanion, deleteCompanion, firstHelperVisit, firstSignIn,
     inviteAuthor, answerVisit, visitingAuthor, visitsTo, hasChildren,
     createClass, joinClass, leaveClass, yearInReview,
     isAdmin, released, approved, chaptersFor, upcomingChapters, AGE_BANDS, REACTIONS,

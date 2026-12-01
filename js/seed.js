@@ -7,7 +7,7 @@
    (adult books) and 'K' is img/sheets/kids-covers.webp (children's books).
    tools/crop_covers.py uses it to cut the covers out. */
 const Seed = (() => {
-  const VERSION = 9;
+  const VERSION = 10;
   const DAY = 86400000;
 
   const readers = [
@@ -587,6 +587,7 @@ Quantum computers try to put superposition to work. Physicists still argue about
       if (u.type === 'child') u.pin = scr(PINS[u.id] || '0000', u.id);
       else { u.email = `${u.handle}@bookpile.demo`; u.password = scr('bookpile', u.email); }
     }
+    if (s.users.u_leo) s.users.u_leo.helperOn = true; // Maya has switched on book friends for Leo
     s.currentUserId = null; // the demo opens on the sign-in page
     s.mode = null;
     return s;

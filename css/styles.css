@@ -831,3 +831,55 @@ body.kids .login-mark { --moon: #f6b26b; --book: #ffffff; --star-c: #ffffff; }
   .cp-face.lg { width: 52px; height: 52px; font-size: 1.5rem; }
   .bubble { max-width: 86%; }
 }
+
+/* the companion panel beside every page */
+.cp-fab { position: fixed; right: 20px; bottom: 20px; z-index: 40; width: 56px; height: 56px; border-radius: 50%; border: 1px solid var(--accent); background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; cursor: pointer; box-shadow: 0 8px 26px rgba(0, 0, 0, 0.35); }
+.cp-fab .tab-icon { width: 26px; height: 26px; }
+.cp-fab:hover { transform: translateY(-1px); }
+.cp-open { gap: 6px; }
+.cp-open .tab-icon { width: 18px; height: 18px; }
+.cp-panel { position: fixed; z-index: 60; top: 76px; right: 16px; bottom: 16px; width: min(420px, calc(100vw - 32px)); display: flex; flex-direction: column; background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: 0 18px 60px rgba(0, 0, 0, 0.45); outline: none; animation: panel-in 0.2s ease-out; }
+@keyframes panel-in { from { opacity: 0; transform: translateX(16px); } }
+@media (prefers-reduced-motion: reduce) { .cp-panel { animation: none; } }
+.cp-panel-top { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.cp-panel-title { flex: 1; margin: 0; font-family: 'Cormorant Garamond', Georgia, serif; font-size: 1.3rem; font-weight: 600; }
+.cp-panel-body { flex: 1; overflow-y: auto; padding: 14px 16px 16px; overscroll-behavior: contain; }
+.cp-panel .cp-chat { display: flex; flex-direction: column; min-height: 100%; }
+.cp-panel .cp-msgs { flex: 1; align-content: start; }
+.cp-panel .cp-compose { bottom: 0; }
+.cp-panel .cp-head { margin: 0 0 4px; }
+.cp-panel .cp-name { margin: 0; font-size: 1.35rem; }
+.cp-panel .bubble { max-width: 88%; }
+.cp-panel .cp-list { grid-template-columns: 1fr; margin: 8px 0 14px; }
+.cp-panel .cp-card { width: 100%; text-align: left; font: inherit; cursor: pointer; }
+.cp-panel .welcome-helper { padding: 0 0 14px; margin: 0 0 14px; border-bottom: 1px solid var(--line); }
+.cp-panel .welcome-helper h2 { font-size: 1.4rem; margin: 2px 0 6px; }
+.cp-sub { margin: 14px 0 4px; font-size: 1.05rem; }
+.linkish { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }
+.cp-strip { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
+.cp-chip { display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px 4px 4px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: inherit; font: inherit; cursor: pointer; }
+.cp-chip:hover { border-color: var(--accent); }
+@media (min-width: 1200px) { body.cp-on main { padding-right: 440px; } }
+@media (max-width: 760px) {
+  .cp-fab { right: 16px; bottom: calc(84px + env(safe-area-inset-bottom, 0px)); width: 52px; height: 52px; }
+  .cp-panel { top: auto; left: 0; right: 0; bottom: 0; width: 100%; height: 88vh; border-radius: 20px 20px 0 0; animation-name: sheet-up; }
+  .cp-panel-body { padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
+  .cp-panel .cp-compose { bottom: 0; }
+}
+
+/* the helper's tour */
+#tour { position: fixed; inset: 0; z-index: 90; pointer-events: none; }
+.tour-shade { position: absolute; inset: 0; background: rgba(10, 12, 28, 0.62); pointer-events: auto; }
+.tour-shade.clear { background: transparent; }
+.tour-ring { position: fixed; border-radius: 14px; box-shadow: 0 0 0 3px var(--accent), 0 0 0 9999px rgba(10, 12, 28, 0.62); transition: all 0.25s ease; pointer-events: none; }
+.tour-card { position: fixed; pointer-events: auto; width: min(360px, calc(100vw - 24px)); padding: 16px 18px; background: var(--surface); color: var(--ink); border: 1px solid var(--accent); border-radius: var(--radius-lg); box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5); transition: top 0.25s ease, left 0.25s ease; outline: none; }
+.tour-card.center { left: 50%; top: 50%; transform: translate(-50%, -50%); }
+.tour-who { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; font-weight: 600; font-size: 0.9rem; }
+.tour-who .logo { width: 34px; height: 34px; }
+.tour-who .muted { margin-left: auto; font-weight: 400; }
+.tour-title { margin: 0 0 4px; font-family: 'Cormorant Garamond', Georgia, serif; font-size: 1.4rem; font-weight: 600; }
+.tour-text { margin: 0 0 14px; line-height: 1.5; }
+.tour-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+@media (prefers-reduced-motion: reduce) { .tour-ring, .tour-card { transition: none; } }
+.kid-demo { gap: 10px; }
+.kid-demo small { font-weight: 400; opacity: 0.8; }

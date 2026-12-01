@@ -254,6 +254,8 @@
     if (bookEl) mountBook(bookEl);
     else bk = null;
     raAfterRender(page, a);
+    drawHelper();
+    if (tour) requestAnimationFrame(placeTour);
     const title = main.querySelector('h1')?.textContent;
     document.title = title ? `${title} · Bookpile` : 'Bookpile';
   }
@@ -265,10 +267,10 @@
     const writing = S.mode() === 'author';
     const path = parse().parts.join('/');
     const links = child
-      ? [['', 'Home'], ['library', 'My books'], ['friends', 'Friends'], ...(u.helperOn ? [['companion', 'Book friends']] : []), ['inbox', 'Inbox', unread]]
+      ? [['', 'Home'], ['library', 'My books'], ['friends', 'Friends'], ['inbox', 'Inbox', unread]]
       : writing
         ? [['author', 'Dashboard'], ['author/new', 'New book'], ['inbox', 'Inbox', unread], [`profile/${u.id}`, 'Profile'], ['', 'Bookshop']]
-        : [['', 'Discover'], ['kids', "Children's"], ['library', 'Library'], ['friends', 'Friends'], ['inbox', 'Inbox', unread], ['companion', 'Companions'], ...(S.childrenOf(u.id).length ? [['family', 'Family']] : []), ...(S.isAdmin(u) ? [['review', 'Review', S.reviewQueue().length]] : [])];
+        : [['', 'Discover'], ['kids', "Children's"], ['library', 'Library'], ['friends', 'Friends'], ['inbox', 'Inbox', unread], ...(S.childrenOf(u.id).length ? [['family', 'Family']] : []), ...(S.isAdmin(u) ? [['review', 'Review', S.reviewQueue().length]] : [])];
     const isActive = (p) => (writing ? path === p || (p === 'author' && path.startsWith('author/book')) || (p === '' && !path) : page === p || (p === 'kids' && kids && !child && ['book', 'read', 'kids'].includes(page)));
     const nav = links.map(([p, label, n]) => `<a href="#/${p}" class="${isActive(p) ? 'active' : ''}">${label}${n ? ` <b class="badge">${n}</b>` : ''}</a>`).join('');
     // phones: a tab bar at the bottom; anything that does not fit is in the account menu
@@ -288,6 +290,8 @@
             ${!child && u.isAuthor ? `<button data-action="mode" data-mode="${writing ? 'reader' : 'author'}" role="menuitem">${writing ? 'Switch to reading' : 'Switch to writing'}</button>` : ''}
             ${!child && !u.isAuthor && !S.isAdmin(u) ? '<a href="#/author" role="menuitem">Publish your writing</a>' : ''}
             ${!child && S.childrenOf(u.id).length ? '<a href="#/family" role="menuitem">Family</a>' : ''}
+            <button type="button" role="menuitem" data-action="tour">Take the tour</button>
+            ${!child && S.childrenOf(u.id).length ? '<button type="button" role="menuitem" data-action="tour" data-kind="parent">Tour of the family features</button>' : ''}
             ${links.filter(([p]) => !tabs.some(([t]) => t === p) && p !== 'family' && !p.startsWith('profile')).map(([p, label]) => `<a href="#/${p}" role="menuitem" class="phone-only">${label}</a>`).join('')}
             <button data-action="sign-out" role="menuitem">Sign out</button>
           </div>
@@ -505,7 +509,7 @@
           </div>
           <p>${rateInput('book', b.id, 'Rate this book')}</p>
           ${onIt.length ? `<p class="friends-on">${onIt.map(({ f, sh }) => `${avatar(f, 'sm')} <b>${esc(f.name.split(' ')[0])}</b> ${sh === 'reading' ? 'is reading it' : sh === 'pile' ? 'has it in their pile' : 'finished it'}`).join(' · ')}</p>` : ''}
-          ${isAuthor ? `<p><a class="btn ghost small" href="#/author/book/${b.id}">Edit in author section</a></p>` : ''}
+          ${isAuthor ? `<p><a class="btn ghost small" href="#/author/book/${b.id}">Edit in author section</a></p>` : cpStrip(u, b)}
         </div>
       </div>
       <section>
@@ -596,7 +600,7 @@
     return `<article class="reader${RA.on ? ' ra-on' : ''}${p.night ? ' night' : ''}${p.font === 'easy' ? ' easy' : ''}${p.spacing === 'wide' ? ' wide' : ''}" style="--reader-size:${p.size}">
       <p class="eyebrow"><a href="#/book/${b.id}">${esc(b.title)}</a> · Chapter ${i + 1} of ${ids.length}${S.upcomingChapters(b.id).length ? ' so far' : ''}</p>
       <h1>${esc(c.title)}</h1>
-      ${has ? `<div class="scroll-tools">${raStartButton(u)}${tools}</div><div id="ra-slot" class="ra-float">${raBar()}</div>` : ''}
+      ${has ? `<div class="scroll-tools">${raStartButton(u)}${helperHere(u, 'read') && (b.section === 'kids') === S.isChild(u) ? helperButton(u, b.id, S.isChild(u) ? 'Book friends' : 'Characters') : ''}${tools}</div><div id="ra-slot" class="ra-float">${raBar()}</div>` : ''}
       ${
         has
           ? `${childListen(u, c)}<div class="prose">${paras(c.content)}</div>
@@ -671,7 +675,7 @@
     return `<article class="reader book-mode${RA.on ? ' ra-on' : ''}${p.night ? ' night' : ''}${p.font === 'easy' ? ' easy' : ''}${p.spacing === 'wide' ? ' wide' : ''}" style="--reader-size:${p.size}">
       <div class="book-top">
         <p class="eyebrow"><a href="#/book/${b.id}" class="back-link">${isPhone() ? '‹ ' : ''}${esc(b.title)}</a> · <span id="book-where">Chapter ${i + 1} of ${ids.length}</span></p>
-        <div class="book-top-tools">${raStartButton(u)}${tools}</div>
+        <div class="book-top-tools">${raStartButton(u)}${helperHere(u, 'read') && (b.section === 'kids') === S.isChild(u) ? helperButton(u, b.id, S.isChild(u) ? 'Book friends' : 'Characters') : ''}${tools}</div>
       </div>
       ${childListen(u, c)}
       <div class="book" id="book" data-book="${b.id}" data-start="${c.id}" tabindex="0" role="region" aria-roledescription="book" aria-label="${esc(b.title)}. Use the left and right arrow keys to turn the pages.">
@@ -1586,50 +1590,62 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
     return `<p class="note">Companions are played by Claude. Open Bookpile inside Claude (the published link) to chat. You can still set one up here.</p>`;
   }
 
-  function companionsPage() {
+  // A link inside the companion views: a page link, or (in the side panel) a button that changes the panel.
+  function cpLink(inPanel, view, extra, label, cls = '') {
+    if (!inPanel) {
+      const href = view === 'list' ? '#/companion' : view === 'new' ? `#/companion/new${extra.book ? `/${extra.book}` : ''}` : `#/companion/${extra.id}`;
+      return `<a class="${cls}" href="${href}">${label}</a>`;
+    }
+    return `<button type="button" class="${cls || 'linkish'}" data-action="cp-view" data-view="${view}" ${extra.id ? `data-id="${extra.id}"` : ''} ${extra.book ? `data-book="${extra.book}"` : ''}>${label}</button>`;
+  }
+  /** Companions, those from the book you are looking at first. */
+  function companionsPage(inPanel = false, bookId = null) {
     const u = S.me();
     const kid = S.isChild(u);
     if (!S.canUseHelper(u)) return blocked('Ask your grown-up to switch on book friends for you.');
-    const list = S.companionsOf(u.id);
-    const welcome = ui.helperWelcome;
-    ui.helperWelcome = false;
-    return `<section class="companions">
-      ${welcome ? `<div class="panel welcome-helper"><p class="eyebrow">Welcome to Bookpile</p><h2>${kid ? 'Meet a book friend' : 'Meet your reading companion'}</h2><p>${kid ? 'Pick a character from one of your books and chat with them about the story. They only know the story as far as you have read, so there are no surprises spoiled.' : 'Choose a character from a book you love and talk to them: about what has happened so far, what they make of the others, or what you should read next. They only know the story as far as you have read.'}</p><p class="actions"><a class="btn" href="#/companion/new">${kid ? 'Choose a book friend' : 'Set up a companion'}</a><a class="btn ghost" href="#/">Maybe later</a></p></div>` : ''}
-      <h1>${kid ? 'Book friends' : 'Book companions'}</h1>
-      <p class="lede">${kid ? 'Chat with a character from one of your books.' : 'Talk with a character from a novel you love. Played by Claude, and kept spoiler-free.'}</p>
+    const all = S.companionsOf(u.id);
+    const here = bookId ? all.filter((c) => c.bookId === bookId) : [];
+    const rest = all.filter((c) => !here.includes(c));
+    const b = bookId && S.book(bookId);
+    const bookOk = b && (b.section === 'kids') === kid;
+    const welcome = inPanel && ui.drawer.welcome;
+    const card = (c) => { const bk_ = companionBook(c); const last = [...c.messages].reverse().find((m) => !m.hidden); return `<li>${inPanel ? `<button type="button" class="cp-card" data-action="cp-view" data-view="chat" data-id="${c.id}">` : `<a class="cp-card" href="#/companion/${c.id}">`}${companionFace(c)}<span><b>${esc(c.character)}</b><span class="muted small">${esc(bk_.title)}</span>${last ? `<span class="cp-last small">${esc(last.content.slice(0, 90))}${last.content.length > 90 ? '…' : ''}</span>` : ''}</span>${inPanel ? '</button>' : '</a>'}</li>`; };
+    return `<section class="companions${inPanel ? ' in-panel' : ''}">
+      ${welcome ? `<div class="welcome-helper"><p class="eyebrow">Welcome to Bookpile</p><h2>${kid ? 'Meet a book friend' : 'Meet your reading companion'}</h2><p>${kid ? 'Pick a character from one of your books and chat with them about the story. They only know the story as far as you have read.' : 'Choose a character from a book you love and talk to them about what has happened so far, the other characters, or what to read next. They only know the story as far as you have read.'}</p><p>You'll find ${kid ? 'your book friends' : 'your companions'} on every book page, in the reader, and behind the moon button.</p></div>` : ''}
+      ${inPanel ? '' : `<h1>${kid ? 'Book friends' : 'Book companions'}</h1><p class="lede">${kid ? 'Chat with a character from one of your books.' : 'Talk with a character from a novel you love. Played by Claude, and kept spoiler-free.'}</p>`}
       ${sampleNote()}
-      ${list.length ? `<ul class="cp-list">${list.map((c) => { const bk_ = companionBook(c); const last = [...c.messages].reverse().find((m) => !m.hidden); return `<li><a class="cp-card" href="#/companion/${c.id}">${companionFace(c)}<span><b>${esc(c.character)}</b><span class="muted small">${esc(bk_.title)}${bk_.author ? ` · ${esc(bk_.author)}` : ''}</span>${last ? `<span class="cp-last small">${esc(last.content.slice(0, 110))}${last.content.length > 110 ? '…' : ''}</span>` : ''}</span></a></li>`; }).join('')}</ul>` : ''}
-      ${welcome ? '' : `<p class="actions"><a class="btn" href="#/companion/new">${kid ? 'New book friend' : 'New companion'}</a></p>`}
+      ${bookOk ? `<h3 class="cp-sub">From ${esc(b.title)}</h3>${here.length ? `<ul class="cp-list">${here.map(card).join('')}</ul>` : ''}<p>${cpLink(inPanel, 'new', { book: b.id }, `${kid ? 'Chat with someone' : 'Talk to a character'} from this book`, 'btn small')}</p>` : ''}
+      ${rest.length ? `${bookOk ? `<h3 class="cp-sub">${kid ? 'Your other book friends' : 'Your other companions'}</h3>` : ''}<ul class="cp-list">${rest.map(card).join('')}</ul>` : ''}
+      <p>${cpLink(inPanel, 'new', {}, bookOk ? 'Someone from another book' : kid ? 'New book friend' : 'New companion', bookOk ? 'btn small ghost' : 'btn small')}</p>
     </section>`;
   }
 
-  function companionNew(bookId) {
+  function companionNew(bookId, inPanel = false) {
     const u = S.me();
     const kid = S.isChild(u);
     if (!S.canUseHelper(u)) return blocked('Ask your grown-up to switch on book friends for you.');
     const books = Object.values(S.state.books).filter((b) => b.published && S.canSeeBook(u, b) && (b.section === 'kids') === kid)
       .map((b) => ({ b, upTo: S.readUpTo(u.id, b.id) }))
       .sort((x, y) => y.upTo - x.upTo || x.b.title.localeCompare(y.b.title));
-    const chosen = bookId || ui.cpBook || books.find((x) => x.upTo >= 0)?.b.id || books[0]?.b.id;
+    const chosen = ui.cpBook || bookId || books.find((x) => x.upTo >= 0)?.b.id || books[0]?.b.id;
     const other = !kid && ui.cpOther;
     const upTo = chosen ? S.readUpTo(u.id, chosen) : -1;
     const sugg = ui.cpSuggest?.bookId === chosen ? ui.cpSuggest : null;
-    return `<section class="companions narrow">
-      <p class="eyebrow"><a href="#/companion">${kid ? 'Book friends' : 'Companions'}</a></p>
-      <h1>${kid ? 'Choose a book friend' : 'New companion'}</h1>
+    return `<section class="companions narrow${inPanel ? ' in-panel' : ''}">
+      ${inPanel ? '' : `<p class="eyebrow"><a href="#/companion">${kid ? 'Book friends' : 'Companions'}</a></p><h1>${kid ? 'Choose a book friend' : 'New companion'}</h1>`}
       ${sampleNote()}
-      <form class="form panel" data-form="companion">
+      <form class="form${inPanel ? '' : ' panel'}" data-form="companion">
         ${kid ? '' : `<div class="seg" role="group" aria-label="Where the character is from"><button type="button" class="chip ${other ? '' : 'on'}" data-action="cp-source" data-other="" aria-pressed="${!other}">A book on Bookpile</button><button type="button" class="chip ${other ? 'on' : ''}" data-action="cp-source" data-other="1" aria-pressed="${!!other}">Another novel</button></div>`}
-        ${other ? `<div class="row"><label>Novel<input name="bookTitle" required maxlength="100" placeholder="e.g. Jane Eyre"></label><label>Author <small>optional</small><input name="bookAuthor" maxlength="80"></label></div>
+        ${other ? `<label>Novel<input name="bookTitle" required maxlength="100" placeholder="e.g. Jane Eyre"></label><label>Author <small>optional</small><input name="bookAuthor" maxlength="80"></label>
           <label>How far have you read? <small>So they don't spoil what comes next</small><input name="progress" maxlength="100" placeholder="e.g. Halfway, chapter 20, or finished"></label>`
         : `<label>Book<select name="bookId" data-change="cp-book">${books.map(({ b, upTo: n }) => `<option value="${b.id}" ${b.id === chosen ? 'selected' : ''}>${esc(b.title)}${n >= 0 ? ` (read to chapter ${n + 1})` : ''}</option>`).join('')}</select>
           <small>${upTo >= 0 ? `They will know the story up to the end of chapter ${upTo + 1}, and nothing after.` : kid ? "You haven't started this one yet, so they will only know how it begins." : "You haven't started this one, so they will only know the opening."}</small></label>`}
         <label>Character<input name="character" required maxlength="60" value="${esc(ui.cpName || '')}" placeholder="${kid ? 'Who do you want to talk to?' : 'e.g. Inspector Nell Archer'}" autocomplete="off"></label>
         ${!other && sampleFn ? `<div class="cp-suggest">${sugg?.list ? sugg.list.map((x) => `<button type="button" class="chip" data-action="cp-pick" data-name="${esc(x.name)}" title="${esc(x.who)}">${esc(x.name)}</button>`).join('') || '<span class="muted small">No named characters yet.</span>' : `<button type="button" class="btn small ghost" data-action="cp-suggest" ${sugg?.busy ? 'disabled' : ''}>${sugg?.busy ? 'Finding characters…' : 'Suggest characters'}</button>`}</div>` : ''}
         ${kid ? '' : `<label>Anything they should know? <small>optional</small><textarea name="about" rows="2" maxlength="400" placeholder="e.g. Be blunt with me. I'm reading it for my book club."></textarea></label>`}
-        <div class="actions"><button class="btn">${kid ? 'Say hello' : 'Start talking'}</button><a class="btn ghost" href="#/companion">Cancel</a></div>
+        <div class="actions"><button class="btn">${kid ? 'Say hello' : 'Start talking'}</button>${cpLink(inPanel, 'list', {}, 'Cancel', 'btn ghost')}</div>
       </form>
-      ${kid ? '<p class="muted small">Your book friend is a computer playing a character. Your grown-up can read your chats.</p>' : '<p class="muted small">Companions are an AI playing a character. Conversations are kept in this browser; what you type is sent to Claude to write the replies.</p>'}
+      <p class="muted small">${kid ? 'Your book friend is a computer playing a character. Your grown-up can read your chats.' : 'Companions are an AI playing a character. Conversations are kept in this browser; what you type is sent to Claude to write the replies.'}</p>
     </section>`;
   }
 
@@ -1677,7 +1693,7 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
       .replace(/\*([^*\n]{1,200})\*/g, '<em>$1</em>')
       .split(/\n{2,}/).map((x) => `<p>${x.replace(/\n/g, '<br>')}</p>`).join('');
   }
-  function companionChat(c) {
+  function companionChat(c, inPanel = false) {
     const u = S.me();
     if (!c || !S.canReadCompanion(c.id)) return notFound();
     const own = c.userId === u.id;
@@ -1688,10 +1704,10 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
     const busy = chat.busy && chat.id === c.id;
     const bubble = (m) => `<li class="msg ${m.role === 'assistant' ? 'them' : 'me'}">${m.role === 'assistant' ? companionFace(c, 'xs') : ''}<div class="bubble">${m.role === 'assistant' ? formatReply(m.content) : `<p>${esc(m.content)}</p>`}</div></li>`;
     const upTo = b ? S.readUpTo(c.userId, b.id) : -1;
-    return `<section class="cp-chat${kid ? ' kid' : ''}">
+    return `<section class="cp-chat${kid ? ' kid' : ''}${inPanel ? ' in-panel' : ''}">
       <header class="cp-head">
-        ${companionFace(c, 'lg')}
-        <div><p class="eyebrow"><a href="#/companion">${kid ? 'Book friends' : 'Companions'}</a></p><h1>${esc(c.character)}</h1>
+        ${companionFace(c, inPanel ? '' : 'lg')}
+        <div>${inPanel ? '' : `<p class="eyebrow"><a href="#/companion">${kid ? 'Book friends' : 'Companions'}</a></p>`}<${inPanel ? 'h3' : 'h1'} class="cp-name">${esc(c.character)}</${inPanel ? 'h3' : 'h1'}>
         <p class="muted small">${b ? `<a href="#/book/${b.id}">${esc(title)}</a> · knows the story to chapter ${Math.max(0, upTo) + 1}` : `${esc(title)}${c.progress ? ` · you've read: ${esc(c.progress)}` : ''}`}</p></div>
         ${own ? `<details class="account-menu cp-more"><summary class="btn small ghost" aria-label="More options">⋯</summary><div class="menu" role="menu"><button role="menuitem" data-action="cp-reset" data-id="${c.id}">Start the conversation again</button><button role="menuitem" data-action="cp-delete" data-id="${c.id}">Remove ${esc(c.character)}</button></div></details>` : ''}
       </header>
@@ -1708,6 +1724,68 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
         ${busy ? '<button type="button" class="btn ghost" data-action="cp-stop">Stop</button>' : `<button class="btn" ${sampleFn ? '' : 'disabled'}>Send</button>`}
       </form>` : ''}
     </section>`;
+  }
+
+  // ---------- the companion panel: beside every page ----------
+  // ui.drawer = { open, view: 'list' | 'new' | 'chat', id, book, welcome }
+  ui.drawer = { open: false, view: 'list' };
+  /** The book the page is about, so the panel can start there. */
+  function pageBook() {
+    const { parts } = parse();
+    if (parts[0] === 'book') return S.book(parts[1])?.id || null;
+    if (parts[0] === 'read') return S.chapter(parts[1])?.bookId || null;
+    return null;
+  }
+  function helperHere(u, page) {
+    return !!u && S.canUseHelper(u) && S.mode() !== 'author' && page !== 'companion';
+  }
+  function openHelper(book) {
+    const u = S.me();
+    const mine = S.companionsOf(u.id).filter((c) => c.bookId === book);
+    const fits = book && (S.book(book)?.section === 'kids') === S.isChild(u);
+    ui.drawer = mine.length === 1 ? { open: true, view: 'chat', id: mine[0].id, book } : fits && !mine.length ? { open: true, view: 'new', book } : { open: true, view: 'list', book };
+    ui.cpBook = null;
+    drawHelper();
+    setTimeout(() => document.querySelector('#cp-drawer .cp-panel')?.focus(), 30);
+    if (ui.drawer.view === 'chat') scrollChat();
+  }
+  function helperButton(u, book, label) {
+    const kid = S.isChild(u);
+    return `<button class="btn small ghost cp-open" data-action="cp-open" ${book ? `data-book="${book}"` : ''}>${icon('companion')}<span>${label || (kid ? 'Book friends' : 'Talk to a character')}</span></button>`;
+  }
+  /** The strip on a book page: who you are talking to from this book. */
+  function cpStrip(u, b) {
+    if (!S.canUseHelper(u) || S.mode() === 'author' || (b.section === 'kids') !== S.isChild(u)) return '';
+    const mine = S.companionsOf(u.id).filter((c) => c.bookId === b.id);
+    return `<div class="cp-strip">${mine.map((c) => `<button class="cp-chip" data-action="cp-chat" data-id="${c.id}" data-book="${b.id}">${companionFace(c, 'xs')}<span>${esc(c.character)}</span></button>`).join('')}${helperButton(u, b.id, mine.length ? (S.isChild(u) ? 'Someone new' : 'Someone else') : S.isChild(u) ? 'Chat with a character' : 'Talk to a character')}</div>`;
+  }
+  function drawHelper() {
+    let root = document.getElementById('cp-drawer');
+    if (!root) {
+      root = document.createElement('div');
+      root.id = 'cp-drawer';
+      document.body.appendChild(root);
+    }
+    const u = S.signedIn() ? S.me() : null;
+    const page = parse().parts[0] || '';
+    document.body.classList.toggle('cp-on', !!(ui.drawer.open && helperHere(u, page)));
+    if (!helperHere(u, page)) {
+      root.innerHTML = '';
+      return;
+    }
+    const kid = S.isChild(u);
+    const d = ui.drawer;
+    const c = d.view === 'chat' && S.companion(d.id);
+    if (d.view === 'chat' && !c) d.view = 'list';
+    const book = d.book || pageBook();
+    const title = d.view === 'new' ? (kid ? 'Choose a book friend' : 'New companion') : d.view === 'chat' ? '' : kid ? 'Book friends' : 'Companions';
+    const back = d.view !== 'list' ? `<button type="button" class="btn small ghost cp-back" data-action="cp-view" data-view="list" aria-label="All ${kid ? 'book friends' : 'companions'}">‹</button>` : '';
+    root.innerHTML = d.open
+      ? `<aside class="cp-panel" role="dialog" aria-label="${kid ? 'Book friends' : 'Book companions'}" tabindex="-1">
+          <div class="cp-panel-top">${back}<p class="cp-panel-title">${title}</p><button type="button" class="btn small ghost" data-action="cp-close" aria-label="Close">✕</button></div>
+          <div class="cp-panel-body">${d.view === 'chat' ? companionChat(c, true) : d.view === 'new' ? companionNew(d.book || book, true) : companionsPage(true, book)}</div>
+        </aside>`
+      : page === 'read' || page === 'book' ? '' : `<button class="cp-fab" data-action="cp-open" aria-label="${kid ? 'Book friends' : 'Book companions'}">${icon('companion')}</button>`;
   }
 
   function chatErrorText(code) {
@@ -1760,15 +1838,162 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
   }
   const HELLO = 'Introduce yourself to me in character, in two or three sentences, then ask me something about the book.';
 
+  // ---------- the helper's tour ----------
+  // After the first sign-in the helper shows people round: a spotlight on
+  // each part of the page, with a note from the helper. Different stops for
+  // readers, authors and young readers.
+  let tour = null; // { steps, i }
+  const navSel = (href) => () => (isPhone() ? document.querySelector(`body > .tabbar a[href="${href}"]`) : null) || document.querySelector(`header nav a[href="${href}"]`) || document.querySelector('.account-menu summary');
+  function tourSteps(kind) {
+    const u = S.me();
+    const name = u.name.split(' ')[0];
+    const kid = S.isChild(u);
+    const helper = S.canUseHelper(u);
+    if (kind === 'parent') {
+      const child = S.childrenOf(u.id)[0];
+      const cn = child ? first(child) : 'your child';
+      const kb = child && (S.continueReading(child.id)[0]?.book || Object.values(S.state.books).find((b) => b.published && S.canSeeBook(child, b)));
+      const kch = kb && S.chaptersFor(child, kb.id)[0];
+      const on = (...sels) => () => { const el = sels.map((x) => document.querySelector(x)).find(Boolean); return el?.matches('input') ? el.closest('label') || el : el; };
+      return [
+        { go: '#/family', text: `Hello ${name}! I'm your Bookpile helper. Let me show you how Bookpile works for ${child ? cn : 'your family'}.` },
+        { at: navSel('#/family'), title: 'Family', text: `Everything for your children is here: one card per child${child ? `, starting with ${cn}` : ''}.` },
+        child && { at: on('.family .kpis', '.family article h2'), title: 'What they are reading', text: `This week's reading for ${cn}: chapters read, their reading streak, books finished and the covers of what they opened.` },
+        child && { at: on('.family .requests', '.family article h3'), title: 'Asking for books', text: `When ${cn} wants a book that costs more than their pocket money, the request waits here for your yes.` },
+        child && { at: on('.family input[name=allowance]'), title: 'Pocket money', text: `A monthly allowance. Books within it are bought straight away; anything more comes to you to approve.` },
+        child && { at: on('.family input[name=approveFriends]'), title: 'Friends', text: `Keep this on and you approve every new friend before ${cn} can see what they read.` },
+        child && { at: on('.family input[name=helperOn]'), title: 'Book friends', text: `Switch on an AI book friend: a character from ${cn}'s books to chat with. It is gentle, spoiler-free and asks for no personal details, and you can read every chat.` },
+        child && { at: on('.family input[name=pin]'), title: 'Signing in', text: `${cn} signs in on the Young reader tab with your email, their picture and this 4-number PIN.` },
+        child && { at: on('.family form[data-form=join-class]'), title: 'School classes', text: "If a teacher gives you a class code, join here. You decide; children can't join a class on their own." },
+        { at: on('form[data-form=add-child]'), title: 'Add a young reader', text: 'Give each child their own account. They only ever see the children\'s section.' },
+        { at: navSel('#/kids'), go: '#/kids', title: "The children's section", text: "Every children's book is checked by the Bookpile team before it appears. Children only see books for their age band first." },
+        kch && { go: `#/read/${kch.id}`, at: on('.family-read'), title: 'Reading together', text: `When you open one of ${cn}'s books, you can mark a chapter as read together, or record yourself reading it for ${cn} to listen to at bedtime.` },
+        { text: 'That was the tour. You can take it again any time from your account menu.', end: true },
+      ];
+    }
+    if (S.mode() === 'author')
+      return [
+        { text: `Hello ${name}! I'm your Bookpile helper. Here's a quick look at the author side.` },
+        { at: navSel('#/author'), go: '#/author', title: 'Your dashboard', text: 'Your books, sales, and how many readers opened each chapter.' },
+        { at: navSel('#/author/new'), title: 'New book', text: 'Upload a book chapter by chapter. Set a price for the whole book and for each chapter, add a cover, and schedule chapters for later.' },
+        { at: navSel('#/inbox'), title: 'Inbox', text: 'Messages from readers, book clubs that invite you to visit, and news from the Bookpile team.' },
+        { at: () => document.querySelector('.account-menu summary'), title: 'Switch to reading', text: 'Open this menu to read as yourself, edit your profile, or sign out.' },
+        { text: "That's it. Have fun writing!", end: true },
+      ];
+    const book = S.continueReading(u.id)[0]?.book || Object.values(S.state.books).find((b) => b.published && S.canSeeBook(u, b) && (b.section === 'kids') === kid);
+    const steps = kid
+      ? [
+          { text: `Hi ${name}! I'm your Bookpile helper. Shall I show you around?` },
+          { at: navSel('#/'), go: '#/', title: 'Home', text: 'All the books for you. Tap a cover to see what it is about.' },
+          { at: navSel('#/library'), title: 'My books', text: 'Books you have, and the ones you are reading now.' },
+          { at: navSel('#/friends'), title: 'Friends', text: 'See what your friends are reading. Your grown-up says yes to new friends first.' },
+          book && { go: `#/book/${book.id}`, at: () => document.querySelector('.book-info .actions') || document.querySelector('main h1'), title: 'A book page', text: 'Read a chapter, ask for one with your pocket money, and say how a book made you feel.' },
+          book && helper && { at: () => document.querySelector('.cp-strip'), title: 'Book friends', text: 'You can chat with a character from your book here! They only know the story as far as you have read.' },
+          { at: navSel('#/inbox'), title: 'Inbox', text: 'Messages from your grown-up and your friends.' },
+          { text: helper ? 'That was the tour. Do you want to meet a book friend now?' : 'That was the tour. Happy reading!', end: true, offer: helper },
+        ]
+      : [
+          { text: `Hello ${name}, I'm your Bookpile helper. Can I show you round? It takes a minute.` },
+          { at: navSel('#/'), go: '#/', title: 'Discover', text: 'Browse and search books. Filter by genre and price, or start with what friends are reading.' },
+          { at: navSel('#/kids'), title: "Children's section", text: "A separate, checked section for young readers. Children who sign in only ever see this side." },
+          { at: navSel('#/library'), title: 'Library', text: 'Your books and shelves, what to read next, and downloads: a whole book or a single chapter, as EPUB or text.' },
+          { at: navSel('#/friends'), title: 'Friends and groups', text: "See what friends are reading and what's in their book piles, and run book clubs with chapter-by-chapter plans." },
+          book && { go: `#/book/${book.id}`, at: () => document.querySelector('.book-info .actions') || document.querySelector('main h1'), title: 'A book page', text: 'Buy the whole book or one chapter at a time. Chapters you have already paid for count towards the full book.' },
+          book && helper && { at: () => document.querySelector('.cp-strip'), title: 'Talk to a character', text: "This is me as well: pick a character from the book and talk to them. They only know the story as far as you've read." },
+          book && { at: () => document.querySelector('.chapters li'), title: 'Reading', text: 'Open a chapter to read it as a book with pages you turn. The reader can also read it aloud to you.' },
+          S.childrenOf(u.id).length && { at: navSel('#/family'), title: 'Family', text: "Set pocket money, approve books and friends, and choose whether your children can chat with book friends." },
+          { at: navSel('#/inbox'), title: 'Inbox', text: 'Gifts, recommendations, new chapters from series you follow, and messages from friends.' },
+          { at: () => document.querySelector('.account-menu summary'), title: 'Your account', text: 'Your profile, switching to the author side to publish your own books, and this tour again.' },
+          { text: helper ? "That's the tour. Would you like to talk to a character now?" : "That's the tour. Happy reading!", end: true, offer: helper },
+        ];
+    return steps.filter(Boolean);
+  }
+  function startTour(kind = null) {
+    if (!S.signedIn() || /[?&]notour\b/.test(location.search)) return; // ?notour: for automated tests
+    closeModal?.();
+    ui.drawer = { open: false, view: 'list' };
+    drawHelper();
+    tour = { steps: tourSteps(kind), i: 0 };
+    showStep();
+  }
+  function endTour(offer) {
+    tour = null;
+    document.getElementById('tour')?.remove();
+    document.querySelectorAll('.tour-target').forEach((el) => el.classList.remove('tour-target'));
+    if (offer) openHelper(pageBook());
+  }
+  function showStep() {
+    if (!tour) return;
+    const st = tour.steps[tour.i];
+    if (st.go && location.hash !== st.go) {
+      location.hash = st.go; // the page renders; then we come back here
+      setTimeout(showStep, 220);
+      return;
+    }
+    let root = document.getElementById('tour');
+    if (!root) {
+      root = document.createElement('div');
+      root.id = 'tour';
+      document.body.appendChild(root);
+    }
+    document.querySelectorAll('.tour-target').forEach((el) => el.classList.remove('tour-target'));
+    const el = st.at?.();
+    const n = tour.steps.length;
+    root.innerHTML = `<div class="tour-shade${el ? ' clear' : ''}"></div><div class="tour-ring" hidden></div>
+      <div class="tour-card" role="dialog" aria-modal="true" aria-labelledby="tour-title" tabindex="-1">
+        <div class="tour-who"><span class="logo" aria-hidden="true"><svg viewBox="0 0 64 64"><use href="#mark"/></svg></span><span>Your Bookpile helper</span><span class="muted small">${tour.i + 1} of ${n}</span></div>
+        ${st.title ? `<p class="tour-title" id="tour-title">${esc(st.title)}</p>` : `<p class="sr" id="tour-title">Bookpile tour</p>`}
+        <p class="tour-text">${esc(st.text)}</p>
+        <div class="tour-actions">
+          ${st.end ? (st.offer ? `<button class="btn" data-action="tour-end" data-offer="1">${S.isChild(S.me()) ? 'Yes please' : 'Talk to a character'}</button><button class="btn ghost" data-action="tour-end">Not now</button>` : '<button class="btn" data-action="tour-end">Done</button>')
+          : `${tour.i ? '<button class="btn ghost" data-action="tour-step" data-dir="-1">Back</button>' : '<button class="btn ghost" data-action="tour-end">Skip the tour</button>'}<button class="btn" data-action="tour-step" data-dir="1">${tour.i ? 'Next' : 'Show me'}</button>`}
+        </div>
+      </div>`;
+    if (el) {
+      el.scrollIntoView({ block: 'center', inline: 'nearest' });
+      el.classList.add('tour-target');
+    }
+    placeTour();
+    root.querySelector('.tour-card .btn:last-child')?.focus();
+  }
+  function placeTour() {
+    const root = document.getElementById('tour');
+    if (!root || !tour) return;
+    const st = tour.steps[tour.i];
+    const el = st.at?.();
+    const card = root.querySelector('.tour-card');
+    const ring = root.querySelector('.tour-ring');
+    if (!el) {
+      ring.hidden = true;
+      card.classList.add('center');
+      card.style.cssText = '';
+      return;
+    }
+    const r = el.getBoundingClientRect();
+    const pad = 6;
+    ring.hidden = false;
+    Object.assign(ring.style, { left: `${r.left - pad}px`, top: `${r.top - pad}px`, width: `${r.width + pad * 2}px`, height: `${r.height + pad * 2}px` });
+    card.classList.remove('center');
+    const cw = Math.min(360, window.innerWidth - 24);
+    const ch = card.offsetHeight;
+    const below = r.bottom + 14 + ch < window.innerHeight;
+    const top = below ? r.bottom + 14 : Math.max(12, r.top - 14 - ch);
+    const left = Math.min(window.innerWidth - cw - 12, Math.max(12, r.left + r.width / 2 - cw / 2));
+    card.style.cssText = `width:${cw}px;left:${left}px;top:${top}px`;
+  }
+  window.addEventListener('resize', () => tour && placeTour());
+  window.addEventListener('scroll', () => tour && placeTour(), { passive: true });
+
   // ---------- signing in ----------
   const DEMO = {
+    parent: [['maya@bookpile.demo', 'Maya Okafor', 'Parent of Leo'], ['priya@bookpile.demo', 'Priya Shah', 'Parent of Zara'], ['dreyes@bookpile.demo', 'Daniel Reyes', 'Parent of Sam']],
     reader: [['maya@bookpile.demo', 'Maya Okafor', 'Reader and parent'], ['dreyes@bookpile.demo', 'Daniel Reyes', 'Reader'], ['msrivera@bookpile.demo', 'Ms Rivera', 'Teacher'], ['bookpileteam@bookpile.demo', 'Bookpile Team', "Checks children's books"]],
     author: [['lblake@bookpile.demo', 'L. Blake', 'Mysteries'], ['avance@bookpile.demo', 'A. Vance', 'Science fiction'], ['hanamori@bookpile.demo', 'Hana Mori', "Children's books"], ['ajcarson@bookpile.demo', 'A.J. Carson', "Children's books"]],
     kid: [['maya@bookpile.demo', "Maya's family", 'Leo, PIN 1234'], ['priya@bookpile.demo', "Priya's family", 'Zara, PIN 2468'], ['dreyes@bookpile.demo', "Daniel's family", 'Sam, PIN 1357']],
   };
   function loginPage() {
     const tab = ui.loginTab || 'reader';
-    const tabs = [['reader', 'Reader'], ['author', 'Author'], ['kid', 'Young reader']];
+    const tabs = [['reader', 'Reader'], ['parent', 'Parent'], ['author', 'Author'], ['kid', 'Young reader']];
     let body;
     if (tab === 'kid') body = kidLogin();
     else if (ui.signup) {
@@ -1786,11 +2011,12 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
       </form>`;
     } else {
       body = `<form class="form" data-form="login">
-        <h2>${tab === 'author' ? 'Sign in to write' : 'Sign in to read'}</h2>
+        <h2>${tab === 'author' ? 'Sign in to write' : tab === 'parent' ? 'Sign in as a parent' : 'Sign in to read'}</h2>
+        ${tab === 'parent' ? '<p class="muted small">Set up your children\'s accounts, approve what they read and who they befriend, and choose whether they can chat with book friends.</p>' : ''}
         <input type="hidden" name="as" value="${tab}">
         <label>Email<input name="email" type="email" required autocomplete="username" autofocus></label>
         <label>Password<input name="password" type="password" required autocomplete="current-password"></label>
-        <div class="actions"><button class="btn">${tab === 'author' ? 'Sign in as an author' : 'Sign in'}</button><button type="button" class="btn ghost" data-action="show-signup" data-on="1">Create an account</button></div>
+        <div class="actions"><button class="btn">${tab === 'author' ? 'Sign in as an author' : tab === 'parent' ? 'Sign in as a parent' : 'Sign in'}</button><button type="button" class="btn ghost" data-action="show-signup" data-on="1">Create an account</button></div>
       </form>
       <details class="demo-accounts" open><summary>Demo accounts</summary><p class="muted small">Every demo password is <b>bookpile</b>. Tap one to sign in.</p>
         <ul>${DEMO[tab].map(([email, name, what]) => `<li><button class="person-btn" data-action="demo-login" data-email="${email}"><span><b>${esc(name)}</b><small>${esc(what)} · ${esc(email)}</small></span></button></li>`).join('')}</ul></details>`;
@@ -1799,7 +2025,7 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
       <div class="login-intro">
         <svg class="login-mark" viewBox="0 0 64 64" aria-hidden="true"><use href="#mark"/></svg>
         <h1>${tab === 'kid' ? 'Hello! Ready to read?' : 'One more chapter?'}</h1>
-        <p>${tab === 'kid' ? 'Sign in with your picture and your secret PIN.' : tab === 'author' ? 'Publish books and chapters, set your prices, schedule new chapters and meet your readers.' : 'Buy a book or just the chapter you want, read it as a book you can turn the pages of, and share it with friends.'}</p>
+        <p>${tab === 'kid' ? 'Sign in with your picture and your secret PIN.' : tab === 'parent' ? 'Bookpile for your family: a separate children\'s section, pocket money, approvals, and reading together.' : tab === 'author' ? 'Publish books and chapters, set your prices, schedule new chapters and meet your readers.' : 'Buy a book or just the chapter you want, read it as a book you can turn the pages of, and share it with friends.'}</p>
       </div>
       <div class="login-card panel">
         <div class="tabs" role="tablist" aria-label="Sign in as">${tabs.map(([k, l]) => `<button role="tab" class="tab ${tab === k ? 'on' : ''}" aria-selected="${tab === k}" data-action="login-tab" data-tab="${k}">${l}</button>`).join('')}</div>
@@ -1815,6 +2041,7 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
         <label>Your grown-up's email<input name="email" type="email" required autocomplete="off" autofocus></label>
         <div class="actions"><button class="btn">Next</button></div>
       </form>
+      <p><button class="btn kid-demo" data-action="kid-demo" data-id="u_leo" data-pin="1234">${avatar(S.user('u_leo'), 'sm')} Sign in as Leo <small>(demo, book friends on)</small></button></p>
       <details class="demo-accounts" open><summary>Demo families</summary><ul>${DEMO.kid.map(([email, name, what]) => `<li><button class="person-btn" data-action="kid-family" data-email="${email}"><span><b>${esc(name)}</b><small>${esc(what)}</small></span></button></li>`).join('')}</ul></details>`;
     const kids = S.familyFor(ui.kidFamily);
     if (!ui.kidPick)
@@ -2455,13 +2682,47 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
     page: (d) => turnPage(Number(d.dir)),
     'ra-start': () => raStart(),
     'cp-source': (d) => { ui.cpOther = !!d.other; render(); },
+    'cp-open': (d) => openHelper(d.book || pageBook()),
+    tour: (d) => {
+      document.querySelectorAll('.account-menu[open]').forEach((m) => m.removeAttribute('open'));
+      startTour(d.kind || null);
+    },
+    'tour-step': (d) => {
+      tour.i = Math.max(0, Math.min(tour.steps.length - 1, tour.i + Number(d.dir)));
+      showStep();
+    },
+    'tour-end': (d) => endTour(!!d.offer),
+    'kid-demo': (d) => {
+      if (!attempt(() => S.signInChild(d.id, d.pin))) return;
+      Object.assign(ui, { kidFamily: null, kidPick: null, pin: '' });
+      location.hash = '#/';
+      toast(`Hello, ${S.me().name}!`);
+      S.firstSignIn();
+      setTimeout(() => startTour(), 250);
+    },
+    'cp-close': () => {
+      ui.drawer = { open: false, view: 'list' };
+      drawHelper();
+      main.querySelector('.cp-open')?.focus();
+    },
+    'cp-view': (d) => {
+      Object.assign(ui.drawer, { open: true, view: d.view, id: d.id || ui.drawer.id, welcome: false, ...(d.book ? { book: d.book } : {}) });
+      if (d.view === 'new') ui.cpBook = d.book || null;
+      drawHelper();
+      if (d.view === 'chat') scrollChat();
+    },
+    'cp-chat': (d) => {
+      ui.drawer = { open: true, view: 'chat', id: d.id, book: d.book };
+      drawHelper();
+      scrollChat();
+    },
     'cp-pick': (d) => {
-      const f = main.querySelector('form[data-form=companion]');
+      const f = document.querySelector('form[data-form=companion]');
       if (f) f.character.value = d.name;
       ui.cpName = d.name;
     },
     'cp-suggest': async () => {
-      const f = main.querySelector('form[data-form=companion]');
+      const f = document.querySelector('form[data-form=companion]');
       const b = S.book(f?.bookId?.value);
       if (!b || !sampleFn) return;
       ui.cpName = f.character.value;
@@ -2479,7 +2740,11 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
     'cp-hello': (d) => companionReply(d.id, HELLO, true),
     'cp-stop': () => chat.ctl?.abort(),
     'cp-reset': (d) => confirmModal('Start the conversation again?', 'The messages so far will be cleared.', 'Start again', () => { S.resetCompanion(d.id); chat.error = ''; }),
-    'cp-delete': (d) => confirmModal(`Remove ${S.companion(d.id).character}?`, 'The conversation will be deleted.', 'Remove', () => { S.deleteCompanion(d.id); location.hash = '#/companion'; }),
+    'cp-delete': (d) => confirmModal(`Remove ${S.companion(d.id).character}?`, 'The conversation will be deleted.', 'Remove', () => {
+      S.deleteCompanion(d.id);
+      if (parse().parts[0] === 'companion') location.hash = '#/companion';
+      else { ui.drawer.view = 'list'; drawHelper(); }
+    }),
     'ra-toggle': () => raToggle(),
     'ra-stop': () => raStop(),
     'all-genres': () => {
@@ -2622,8 +2887,9 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
         if (ok) {
           ui.kidFamily = null;
           ui.kidPick = null;
-          ui.helperWelcome = S.firstHelperVisit();
-          location.hash = ui.helperWelcome ? '#/companion' : '#/';
+          location.hash = '#/';
+          S.firstSignIn();
+          setTimeout(() => startTour(), 250);
           toast(`Hello, ${S.me().name}!`);
           return;
         }
@@ -2691,7 +2957,7 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
     }
     if (el.dataset.change === 'cp-book') {
       ui.cpBook = el.value;
-      ui.cpName = main.querySelector('form[data-form=companion]')?.character.value || '';
+      ui.cpName = document.querySelector('form[data-form=companion]')?.character.value || '';
       ui.cpSuggest = null;
       render();
       return;
@@ -2737,6 +3003,12 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
   );
 
   document.addEventListener('keydown', (e) => {
+    if (tour) {
+      if (e.key === 'Escape') { e.preventDefault(); endTour(false); }
+      if (e.key === 'ArrowRight' && !tour.steps[tour.i].end) { e.preventDefault(); actions['tour-step']({ dir: 1 }); }
+      if (e.key === 'ArrowLeft' && tour.i) { e.preventDefault(); actions['tour-step']({ dir: -1 }); }
+      return;
+    }
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.target.id === 'cp-input') {
       e.preventDefault();
       e.target.form.requestSubmit();
@@ -2749,6 +3021,7 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
       return;
     }
     if (RA.on && e.key === 'Escape' && modalRoot.hidden) raStop();
+    if (e.key === 'Escape' && ui.drawer.open && modalRoot.hidden && !e.defaultPrevented) actions['cp-close']();
     if (bk && modalRoot.hidden && !e.target.closest('input, textarea, select, [contenteditable]') && !e.altKey && !e.metaKey && !e.ctrlKey) {
       if (['ArrowRight', 'PageDown'].includes(e.key) || (e.key === ' ' && e.target.closest('#book'))) { e.preventDefault(); turnPage(1); }
       if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); turnPage(-1); }
@@ -2773,20 +3046,27 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
         const b = S.book(form.dataset.book);
         toast(b.section === 'kids' && b.published && b.review === 'pending' ? 'Saved and sent to the Bookpile team for review' : 'Details saved');
       } else if (kind === 'login') {
-        const m = S.signIn(fd.get('email'), fd.get('password'), fd.get('as'));
-        ui.helperWelcome = m === 'reader' && S.firstHelperVisit();
-        location.hash = ui.helperWelcome ? '#/companion' : m === 'author' ? '#/author' : '#/';
+        const as = fd.get('as');
+        const m = S.signIn(fd.get('email'), fd.get('password'), as);
+        S.firstSignIn();
+        location.hash = m === 'author' ? '#/author' : as === 'parent' ? '#/family' : '#/';
+        setTimeout(() => startTour(as === 'parent' ? 'parent' : null), 250);
         if (!location.hash || location.hash === '#/') render();
         toast(`Welcome back, ${S.me().name.split(' ')[0]}`);
       } else if (kind === 'signup') {
         const m = S.signUp({ name: fd.get('name'), email: fd.get('email'), password: fd.get('password'), as: fd.get('as') });
-        ui.helperWelcome = m === 'reader' && S.firstHelperVisit();
-        location.hash = ui.helperWelcome ? '#/companion' : m === 'author' ? '#/author/new' : '#/';
+        location.hash = m === 'author' ? '#/author/new' : '#/';
+        S.firstSignIn();
+        setTimeout(() => startTour(), 250);
         toast(m === 'author' ? 'Welcome to Bookpile. Start your first book.' : 'Welcome to Bookpile');
       } else if (kind === 'companion') {
+        const inPanel = !!form.closest('#cp-drawer');
         const id = S.createCompanion({ bookId: fd.get('bookId'), bookTitle: fd.get('bookTitle'), bookAuthor: fd.get('bookAuthor'), character: fd.get('character'), about: fd.get('about'), progress: fd.get('progress') });
         Object.assign(ui, { cpName: '', cpSuggest: null, cpBook: null });
-        location.hash = `#/companion/${id}`;
+        if (inPanel) {
+          ui.drawer = { ...ui.drawer, open: true, view: 'chat', id, welcome: false };
+          drawHelper();
+        } else location.hash = `#/companion/${id}`;
         if (sampleFn) setTimeout(() => companionReply(id, HELLO, true), 0);
       } else if (kind === 'cp-send') {
         const text = String(fd.get('text') || '').trim();
