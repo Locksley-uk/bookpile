@@ -115,8 +115,25 @@ const Store = (() => {
     const c = chapter(chId);
     if (!c) return false;
     if (!released(c) && book(c.bookId)?.authorId !== userId) return false;
-    return c.price === 0 || ownsBook(userId, c.bookId) || lib(userId).chapters.includes(chId);
+    return c.price === 0 || waitedFree(c) || ownsBook(userId, c.bookId) || lib(userId).chapters.includes(chId) || !!activeLoan(c.bookId, userId) || familyShared(userId, c);
   }
+  /** A parent can read (not download) the children's books their child owns, to read along. */
+  const familyShared = (userId, c) =>
+    book(c.bookId)?.section === 'kids' && childrenOf(userId).some((k) => ownsBook(k.id, c.bookId) || lib(k.id).chapters.includes(c.id));
+  /** Ownership that allows a download: borrowed books can be read but not downloaded. */
+  function canDownload(userId, kind, id) {
+    if (kind === 'book') return ownsBook(userId, id);
+    const c = chapter(id);
+    if (!c || (!released(c) && book(c.bookId)?.authorId !== userId)) return false;
+    return c.price === 0 || waitedFree(c) || ownsBook(userId, c.bookId) || lib(userId).chapters.includes(id);
+  }
+  /** "Wait or pay": when a book has a waiting period, each chapter becomes free that many days after it comes out. */
+  function freeAt(c) {
+    const b = book(c?.bookId);
+    if (!b?.waitFree || !c || c.price === 0) return null;
+    return (c.releaseAt || c.createdAt || b.createdAt) + b.waitFree * 86400000;
+  }
+  const waitedFree = (c) => { const t = freeAt(c); return t !== null && t <= now(); };
   const owns = (userId, kind, id) => (kind === 'book' ? ownsBook(userId, id) : ownsChapter(userId, id));
   const shelfOf = (userId, bookId) => SHELVES.find((k) => lib(userId)[k].includes(bookId)) || null;
 
@@ -187,16 +204,29 @@ const Store = (() => {
     log(toId, 'bought', { kind, id });
   }
 
+  // ---------- never pay twice ----------
+  /** What someone has already paid for chapters of a book. */
+  function chapterCredit(userId, bookId) {
+    const paid = s.sales.filter((x) => x.buyerId === userId && x.kind === 'chapter' && !x.gift && chapter(x.targetId)?.bookId === bookId).reduce((n, x) => n + x.amount, 0);
+    return Math.round(paid * 100) / 100;
+  }
+  /** The full-book price for this person, after the chapters they have bought. */
+  const bookPriceFor = (userId, bookId) => Math.max(0, Math.round((priceOf('book', bookId) - chapterCredit(userId, bookId)) * 100) / 100);
+
   // ---------- discount codes ----------
   const codes = () => (s.codes ||= []);
   const findCode = (code) => codes().find((c) => c.code === String(code || '').trim().toUpperCase());
   /** The price after a discount code, and whether the code applied. */
-  function quote(kind, id, code) {
+  function quote(kind, id, code, userId = me()?.id) {
     const base = priceOf(kind, id);
     const c = code ? findCode(code) : null;
     const b = bookOfTarget(kind, id);
-    if (!c || !b || c.bookId !== b.id || !c.active) return { price: base, applied: false, code: c ? c.code : null, valid: !code };
-    return { price: Math.round(base * (100 - c.percent)) / 100, applied: true, code: c.code, percent: c.percent, valid: true };
+    const applied = !!(c && b && c.bookId === b.id && c.active);
+    let price = applied ? Math.round(base * (100 - c.percent)) / 100 : base;
+    // chapters already bought count towards the full book
+    const credit = kind === 'book' && userId ? Math.min(price, chapterCredit(userId, id)) : 0;
+    price = Math.max(0, Math.round((price - credit) * 100) / 100);
+    return { price, base, credit, applied, code: c ? c.code : null, percent: applied ? c.percent : 0, valid: !code || applied };
   }
   function createCode(bookId, code, percent) {
     const b = myBook(bookId);
@@ -234,9 +264,9 @@ const Store = (() => {
     if (owns(u.id, kind, id)) return 'owned';
     if (isChild(u)) {
       if (!u.parentId) fail('Ask a grown-up to link your account first.');
-      const price = priceOf(kind, id);
+      const price = quote(kind, id).price;
       if (price > 0 && allowanceLeft(u.id) >= price) {
-        grant(u.id, kind, id, u.id);
+        grant(u.id, kind, id, u.id, price);
         commit();
         return 'bought';
       }
@@ -283,7 +313,7 @@ const Store = (() => {
     if (!r || r.parentId !== me().id || r.status !== 'pending') fail('Request not found.');
     r.status = approve ? 'approved' : 'declined';
     r.resolvedAt = now();
-    if (approve && !owns(r.childId, r.kind, r.targetId)) grant(r.childId, r.kind, r.targetId, me().id);
+    if (approve && !owns(r.childId, r.kind, r.targetId)) grant(r.childId, r.kind, r.targetId, me().id, quote(r.kind, r.targetId, null, r.childId).price);
     commit();
   }
   /** An adult buys a children's book straight for their child. */
@@ -292,7 +322,7 @@ const Store = (() => {
     const c = user(childId);
     const b = bookOfTarget(kind, id);
     if (!c || c.parentId !== u.id || b.section !== 'kids') fail('You can only buy children\'s books for your own children.');
-    if (!owns(childId, kind, id)) grant(childId, kind, id, u.id);
+    if (!owns(childId, kind, id)) grant(childId, kind, id, u.id, quote(kind, id, null, childId).price);
     commit();
   }
   const requestsFor = (parentId) => s.requests.filter((r) => r.parentId === parentId);
@@ -636,8 +666,9 @@ const Store = (() => {
   function postInGroup(gid, chapterId, { text, reaction }) {
     const g = group(gid);
     const u = me();
-    if (!g || !g.members.includes(u.id)) fail('Only members can post here.');
+    if (!g || (!g.members.includes(u.id) && !visitingAuthor(g, u.id))) fail('Only members can post here.');
     const entry = { id: uid('p'), userId: u.id, chapterId, at: now() };
+    if (!g.members.includes(u.id)) entry.author = true;
     if (isChild(u)) {
       if (!REACTIONS[reaction]) fail('Pick a reaction.');
       entry.reaction = reaction;
@@ -654,11 +685,163 @@ const Store = (() => {
     const g = group(gid);
     if (!g?.plan) return [];
     const ids = g.plan.schedule.map((x) => x.chapterId);
-    return g.members.map((m) => {
+    return g.members.filter((m) => !(g.kind === 'class' && m === g.ownerId)).map((m) => {
       const p = lib(m).progress[g.plan.bookId];
       const finished = lib(m).finished.includes(g.plan.bookId);
       return { user: user(m), upTo: finished ? ids.length : p ? ids.indexOf(p.chapterId) + 1 : 0 };
     });
+  }
+
+  // ---------- lending ----------
+  const loans = () => (s.loans ||= []);
+  const activeLoan = (bookId, userId) => loans().find((l) => l.bookId === bookId && l.to === userId && l.until > now());
+  const loanBy = (bookId, fromId) => loans().find((l) => l.bookId === bookId && l.from === fromId);
+  /** Friends this person could lend a book to. Each bought copy can be lent once. */
+  function lendTargets(u, bookId) {
+    const b = book(bookId);
+    if (!u || !b || !lib(u.id).books.includes(bookId) || b.authorId === u.id || b.price === 0 || loanBy(bookId, u.id)) return [];
+    return friendsOf(u.id).filter((f) => canConnect(u, f) && canSeeBook(f, b) && !ownsBook(f.id, bookId) && !activeLoan(bookId, f.id));
+  }
+  function lendBook(bookId, toId) {
+    const u = me();
+    if (!lendTargets(u, bookId).some((t) => t.id === toId)) fail('You can lend a book you bought, once, to a friend who does not have it.');
+    const until = now() + 14 * 86400000;
+    loans().push({ id: uid('ln'), bookId, from: u.id, to: toId, at: now(), until });
+    notify(toId, { type: 'loan', from: u.id, bookId, until });
+    log(u.id, 'lent', { bookId, otherId: toId });
+    commit();
+  }
+  const borrowedBy = (userId) => loans().filter((l) => l.to === userId && l.until > now());
+
+  // ---------- reading together and family voices ----------
+  function readTogether(childId, chId) {
+    const u = me();
+    const c = user(childId);
+    if (!c || c.parentId !== u.id) fail('You can only do this with your own children.');
+    if (!canSeeBook(c, book(chapter(chId)?.bookId))) fail('This is not a children\'s book.');
+    const list = (s.together ||= []);
+    if (!list.some((t) => t.childId === childId && t.chapterId === chId)) list.push({ id: uid('rt'), parentId: u.id, childId, chapterId: chId, at: now() });
+    commit();
+  }
+  const togetherFor = (childId, chId) => (s.together || []).filter((t) => t.childId === childId && (!chId || t.chapterId === chId));
+  function addVoice(childId, chId, audio, seconds) {
+    const u = me();
+    const c = user(childId);
+    if (!c || c.parentId !== u.id) fail('You can only record for your own children.');
+    if (!canSeeBook(c, book(chapter(chId)?.bookId))) fail('This is not a children\'s book.');
+    if (!/^data:audio\//.test(audio || '')) fail('That is not an audio recording.');
+    if (audio.length > 2200000) fail('That recording is too long. Keep it under about 2 minutes.');
+    const list = (s.voices ||= []).filter((v) => !(v.childId === childId && v.chapterId === chId));
+    if (list.filter((v) => v.childId === childId).length >= 3) fail('There is room for 3 recordings per child in this demo. Delete one first.');
+    list.push({ id: uid('vo'), parentId: u.id, childId, chapterId: chId, audio, seconds: Math.round(seconds || 0), at: now() });
+    s.voices = list;
+    notify(childId, { type: 'voice', from: u.id, bookId: chapter(chId).bookId, chapterId: chId });
+    commit();
+  }
+  function deleteVoice(id) {
+    const v = (s.voices || []).find((x) => x.id === id);
+    if (!v || v.parentId !== me().id) fail('Recording not found.');
+    s.voices = s.voices.filter((x) => x !== v);
+    commit();
+  }
+  const voicesFor = (childId, chId) => (s.voices || []).filter((v) => v.childId === childId && (!chId || v.chapterId === chId));
+
+  // ---------- author visits to book clubs ----------
+  const hasChildren = (g) => g.members.some((m) => isChild(user(m)));
+  function inviteAuthor(gid, at) {
+    const g = group(gid);
+    const u = me();
+    if (!g || g.ownerId !== u.id) fail('Only the group owner can invite an author.');
+    if (hasChildren(g)) fail('Author visits are for grown-ups\' groups.');
+    if (!g.plan) fail('Set a reading plan first, so the author knows which book.');
+    const b = book(g.plan.bookId);
+    const when = Date.parse(at);
+    if (!Number.isFinite(when) || when < now()) fail('Pick a date in the future.');
+    if ((g.visits || []).some((v) => v.bookId === b.id && v.status !== 'declined')) fail('This author has already been invited.');
+    const v = { id: uid('av'), authorId: b.authorId, bookId: b.id, at: when, status: 'invited', invitedAt: now() };
+    (g.visits ||= []).push(v);
+    notify(b.authorId, { type: 'visit-invite', groupId: g.id, visitId: v.id, bookId: b.id, from: u.id, at: when });
+    commit();
+  }
+  function answerVisit(gid, visitId, yes) {
+    const g = group(gid);
+    const v = g?.visits?.find((x) => x.id === visitId);
+    if (!v || v.authorId !== me().id || v.status !== 'invited') fail('Invitation not found.');
+    v.status = yes ? 'accepted' : 'declined';
+    notify(g.ownerId, { type: 'visit-answer', groupId: g.id, bookId: v.bookId, from: v.authorId, yes, at: v.at });
+    commit();
+  }
+  const visitingAuthor = (g, userId) => !!g?.visits?.some((v) => v.authorId === userId && v.status === 'accepted');
+  const visitsTo = (userId) => s.groups.flatMap((g) => (g.visits || []).filter((v) => v.authorId === userId).map((v) => ({ ...v, group: g })));
+
+  // ---------- classes (teachers) ----------
+  function createClass(name) {
+    const u = me();
+    if (isChild(u) || isAdmin(u)) fail('Classes are set up by teachers.');
+    name = String(name || '').trim();
+    if (!name) fail('Give the class a name.');
+    let code;
+    do code = Math.random().toString(36).slice(2, 8).toUpperCase(); while (s.groups.some((g) => g.code === code));
+    const g = { id: uid('g'), kind: 'class', name: name.slice(0, 60), ownerId: u.id, members: [u.id], code, picture: 'kids-reading-group', createdAt: now() };
+    s.groups.unshift(g);
+    u.teacher = true;
+    commit();
+    return g.id;
+  }
+  function joinClass(childId, code) {
+    const u = me();
+    const c = user(childId);
+    if (!c || c.parentId !== u.id) fail('You can only add your own children to a class.');
+    const g = s.groups.find((x) => x.kind === 'class' && x.code === String(code || '').trim().toUpperCase());
+    if (!g) fail('No class has that code. Check it with the teacher.');
+    if (!g.members.includes(childId)) g.members.push(childId);
+    notify(g.ownerId, { type: 'class-joined', groupId: g.id, childId });
+    commit();
+    return g.id;
+  }
+  function leaveClass(childId, gid) {
+    const g = group(gid);
+    const c = user(childId);
+    if (!g || !c || (c.parentId !== me().id && g.ownerId !== me().id)) fail('Only a parent or the teacher can do this.');
+    g.members = g.members.filter((m) => m !== childId);
+    commit();
+  }
+
+  // ---------- your year in chapters ----------
+  function yearInReview(userId, year = new Date().getFullYear()) {
+    const start = new Date(year, 0, 1).getTime();
+    const end = new Date(year + 1, 0, 1).getTime();
+    const reads = (s.readLog || []).filter((r) => r.userId === userId && r.at >= start && r.at < end);
+    const days = [...new Set(reads.map((r) => dayKey(r.at)))];
+    const dayTimes = [...new Set(reads.map((r) => new Date(r.at).setHours(0, 0, 0, 0)))].sort((a, b) => a - b);
+    let longest = 0;
+    let run = 0;
+    dayTimes.forEach((t, i) => { run = i && Math.round((t - dayTimes[i - 1]) / 86400000) === 1 ? run + 1 : 1; longest = Math.max(longest, run); });
+    const tally = (keyOf) => {
+      const m = {};
+      for (const r of reads) { const k = keyOf(r); if (k) m[k] = (m[k] || 0) + 1; }
+      return Object.entries(m).sort((a, b) => b[1] - a[1]);
+    };
+    const authors = tally((r) => book(r.bookId)?.authorId);
+    const genres = tally((r) => book(r.bookId)?.genre);
+    const finished = s.activity.filter((a) => a.userId === userId && a.type === 'shelf' && a.shelf === 'finished' && a.at >= start && a.at < end).map((a) => book(a.bookId)).filter(Boolean);
+    const wordsRead = reads.reduce((n, r) => n + (String(chapter(r.chapterId)?.content || '').match(/\S+/g) || []).length, 0);
+    const pile = {};
+    for (const g of groupsOf(userId)) for (const m of g.members) for (const bid of lib(m).pile) pile[bid] = (pile[bid] || 0) + 1;
+    const groupPick = Object.entries(pile).sort((a, b) => b[1] - a[1])[0];
+    return {
+      year,
+      chapters: reads.length,
+      books: [...new Set(reads.map((r) => r.bookId))].map(book).filter(Boolean),
+      finished,
+      days: days.length,
+      longestStreak: longest,
+      words: wordsRead,
+      topAuthor: authors[0] ? { user: user(authors[0][0]), chapters: authors[0][1] } : null,
+      topGenre: genres[0] ? genres[0][0] : null,
+      groupPick: groupPick ? book(groupPick[0]) : null,
+      reviews: (s.reviews || []).filter((r) => r.userId === userId && r.at >= start).length,
+    };
   }
 
   // ---------- badges ----------
@@ -677,6 +860,8 @@ const Store = (() => {
       groups: groupsOf(userId).length,
       published: Object.values(s.books).filter((b) => b.authorId === userId && b.published && approved(b)).length,
       streak: streakOf(userId),
+      together: (s.together || []).filter((t) => t.childId === userId || t.parentId === userId).length,
+      lent: loans().filter((l) => l.from === userId).length,
       reviews: (s.reviews || []).filter((r) => r.userId === userId).length,
     };
   }
@@ -798,6 +983,11 @@ const Store = (() => {
     if (patch.price !== undefined) b.price = cleanPrice(patch.price);
     if (patch.color !== undefined && /^#[0-9a-f]{6}$/i.test(patch.color)) b.color = patch.color;
     if (patch.ongoing !== undefined) b.ongoing = !!patch.ongoing;
+    if (patch.waitFree !== undefined) {
+      const d = Math.round(Number(patch.waitFree) || 0);
+      if (![0, 3, 7, 14, 30].includes(d)) fail('Choose a waiting time from the list.');
+      b.waitFree = d || null;
+    }
     if (patch.ageBand !== undefined) b.ageBand = AGE_BANDS[patch.ageBand] ? patch.ageBand : null;
     if (patch.image !== undefined) {
       if (patch.image && !/^data:image\/(jpeg|png|webp);base64,/.test(patch.image)) fail('Covers must be a JPEG, PNG or WebP image.');
@@ -834,7 +1024,7 @@ const Store = (() => {
     const b = myBook(bookId);
     content = String(content || '').trim();
     if (!content) fail('The chapter has no text.');
-    const c = { id: uid('c'), bookId, title: String(title || '').trim().slice(0, 120) || `Chapter ${b.chapterIds.length + 1}`, price: cleanPrice(price || 0), content, releaseAt: cleanRelease(releaseAt) };
+    const c = { id: uid('c'), bookId, title: String(title || '').trim().slice(0, 120) || `Chapter ${b.chapterIds.length + 1}`, price: cleanPrice(price || 0), content, releaseAt: cleanRelease(releaseAt), createdAt: now() };
     s.chapters[c.id] = c;
     b.chapterIds.push(c.id);
     if (b.section === 'kids' && b.published) submitForReview(b);
@@ -931,6 +1121,11 @@ const Store = (() => {
 
   return {
     load, reset, onChange, get state() { return s; },
+    canDownload, freeAt, waitedFree, chapterCredit, bookPriceFor,
+    lendTargets, lendBook, activeLoan, loanBy, borrowedBy,
+    readTogether, togetherFor, addVoice, deleteVoice, voicesFor,
+    inviteAuthor, answerVisit, visitingAuthor, visitsTo, hasChildren,
+    createClass, joinClass, leaveClass, yearInReview,
     isAdmin, released, approved, chaptersFor, upcomingChapters, AGE_BANDS, REACTIONS,
     quote, createCode, setCodeActive, codesFor, allowanceLeft, giftTargets, giftBook, toggleWishlist,
     friendApprovalsFor, pendingFriendshipsOf, decideFriendship, setChildSettings,

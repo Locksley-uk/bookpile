@@ -47,6 +47,17 @@ Then visit http://localhost:8000. Use **Switch** in the header to see the site a
 - **For authors:** upload a cover image, schedule chapters, create discount codes (for example `FOG20` on *Midnight Fog*), and see how many readers opened each chapter.
 - **Search filters:** price (any, free, under £4, under £6) and sort (A to Z, top rated, newest, lowest price, shortest).
 
+## What makes Bookpile different
+
+- **Never pay twice.** Chapters you have bought count towards the full book, so "Buy the rest" only charges the difference.
+- **Yours to keep.** Anything you buy downloads as an EPUB that works in any reading app.
+- **Wait or pay.** Authors can let chapters of a series become free a set time after they come out (3 days to 30 days), with readers paying to read sooner. *Neon Knights* uses two weeks.
+- **Lend a book once.** Lend a book you bought to a friend for 14 days. They can read it but not download it.
+- **Family read-along.** Parents can read the children's books their child owns, mark a chapter as read together, and record themselves reading a chapter (or upload a recording) for their child to listen to.
+- **Author visits.** A book club's owner can invite the author of the club's book to a Q&A. Once they accept, the author can post in the discussion, labelled as the author. This is for grown-ups' groups only.
+- **Classes.** A teacher starts a class and gets a code (try Ms Rivera's Oak Class, code `OAK123`). Parents add their child from the Family page; teachers can't add children themselves. Pupils post reactions and the teacher can post notes.
+- **Your year in chapters.** A summary of chapters, words, days, longest streak and favourite author, with a button to copy it to share.
+
 ## The children's section
 
 The children's section has its own look and its own rules. The rules are enforced in `js/store.js`, not only hidden in the interface:

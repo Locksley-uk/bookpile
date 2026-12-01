@@ -7,7 +7,7 @@
    (adult books) and 'K' is img/sheets/kids-covers.webp (children's books).
    tools/crop_covers.py uses it to cut the covers out. */
 const Seed = (() => {
-  const VERSION = 7;
+  const VERSION = 8;
   const DAY = 86400000;
 
   const readers = [
@@ -18,6 +18,7 @@ const Seed = (() => {
     { id: 'u_ellen', name: 'Ellen Marsh', handle: 'ellenmarsh', type: 'adult', color: '#a0392f', bio: 'Book club organiser. I read a bit of everything.' },
     { id: 'u_rui', name: 'Rui Costa', handle: 'ruicosta', type: 'adult', color: '#3c6e2f', isAuthor: true, bio: "I write funny children's books about machines and families." },
     { id: 'u_hana', name: 'Hana Mori', handle: 'hanamori', type: 'adult', color: '#c0702a', isAuthor: true, bio: 'Picture books and early readers. Former primary school teacher.' },
+    { id: 'u_rivera', name: 'Ms Rivera', handle: 'msrivera', type: 'adult', teacher: true, color: '#3f7f6a', bio: 'Year 2 teacher at Oakfield Primary. Our class reads together every week.' },
     { id: 'u_team', name: 'Bookpile Team', handle: 'bookpileteam', type: 'adult', role: 'admin', color: '#262a45', bio: "We check every children's book before it goes live." },
     { id: 'u_leo', name: 'Leo', handle: 'leo', type: 'child', parentId: 'u_maya', color: '#e4572e', bio: 'I like dragons and books with jokes.' },
     { id: 'u_zara', name: 'Zara', handle: 'zara', type: 'child', parentId: 'u_priya', color: '#2e86ab', bio: 'Owls are my favourite.' },
@@ -56,7 +57,7 @@ const Seed = (() => {
   const AVATARS = {
     u_maya: 'reader-glasses', u_daniel: 'reader-train', u_priya: 'reader-laughing', u_tom: 'reader-student', u_ellen: 'reader-grandma',
     u_rui: 'clockwork', u_hana: 'palette', u_leo: 'kid-map', u_zara: 'kid-astronaut', u_sam: 'kid-skateboard',
-    u_carson: 'treasure-map', u_tanara: 'fairy-castle', u_team: 'mini-library',
+    u_carson: 'treasure-map', u_tanara: 'fairy-castle', u_team: 'mini-library', u_rivera: 'mentor',
     u_vance: 'spaceship', u_reed: 'griffin', u_cole: 'city', u_lee: 'rose', u_price: 'gothic-castle', u_blake: 'detective',
     u_patel: 'brain', u_ramos: 'chef-hat', u_stone: 'manor', u_chen: 'pocket-watch', u_west: 'rebel', u_cruz: 'poetry-book',
     u_khan: 'brave-adventurer', u_wilson: 'newspaper', u_ho: 'mentor', u_gallo: 'microphone', u_hart: 'map-magnifier',
@@ -692,6 +693,32 @@ KAY-7: Deliveries are cancelled. Knights, to the power station.` };
     s.codes = [{ code: 'FOG20', bookId: 'b_fog', authorId: 'u_blake', percent: 20, uses: 2, active: true, at: now - 7 * DAY }];
     s.notifications = [];
     s.friendApprovals = [];
+
+    // wait or pay: Neon Knights chapters become free 14 days after they come out
+    neon.waitFree = 14;
+    s.chapters.b_neon_c1.createdAt = now - 60 * DAY;
+    s.chapters.b_neon_c2.createdAt = now - 30 * DAY;
+    s.chapters.b_neon_c3.createdAt = now - 3 * DAY;
+
+    // a loan: Priya lent Maya The Broken Compass for their book club
+    s.loans = [{ id: 'ln1', bookId: 'b_compass', from: 'u_priya', to: 'u_maya', at: now - 4 * DAY, until: now + 10 * DAY }];
+
+    // an author visit: A. Chen agreed to a Q&A with the Thursday Book Club
+    g.visits = [{ id: 'av1', authorId: 'u_chen', bookId: 'b_compass', at: now + 5 * DAY, status: 'accepted', invitedAt: now - 3 * DAY }];
+    g.posts.push({ id: 'p6', userId: 'u_chen', chapterId: 'b_compass_c1', author: true, text: 'Thank you all for reading. The compass is real, and it still points the wrong way. Ask me anything on Thursday!', at: now - 6 * HOUR });
+
+    // reading together: Maya and Leo read the first dragon chapter together
+    s.together = [{ id: 'rt1', parentId: 'u_maya', childId: 'u_leo', chapterId: 'k_dragonfriend_c1', at: now - DAY }];
+    s.voices = [];
+
+    // a class: Ms Rivera's Oak Class, which Leo and Sam's parents signed them up to
+    s.groups.push({ id: 'g_oak', kind: 'class', name: 'Oak Class', ownerId: 'u_rivera', code: 'OAK123', picture: 'kids-reading-group', members: ['u_rivera', 'u_leo', 'u_sam'], createdAt: now - 20 * DAY,
+      plan: { bookId: 'k_spacerace', schedule: [{ chapterId: 'k_spacerace_c1', due: now - DAY }, { chapterId: 'k_spacerace_c2', due: now + 3 * DAY }, { chapterId: 'k_spacerace_c3', due: now + 7 * DAY }] },
+      posts: [
+        { id: 'p7', userId: 'u_rivera', chapterId: 'k_spacerace_c1', text: 'Lovely reading this week, Oak Class! Would you have stopped to help Team Rocket?', at: now - 20 * HOUR },
+        { id: 'p8', userId: 'u_sam', chapterId: 'k_spacerace_c1', reaction: 'exciting', at: now - 10 * HOUR },
+      ] });
+    L.u_sam.progress.k_spacerace = { chapterId: 'k_spacerace_c1', at: now - 11 * HOUR };
   }
 
   /** [bookId, row, column] for every cover in the cover sheet. */

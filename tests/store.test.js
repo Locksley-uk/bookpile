@@ -312,3 +312,90 @@ test('book club plans and spoiler-safe discussion', () => {
   Store.switchUser('u_daniel');
   assert.throws(() => Store.setPlan('g_thursday', 'b_fog', [])); // only the owner
 });
+
+test('never pay twice: chapters bought count towards the book', () => {
+  fresh('u_tom'); // Tom bought chapters 2 and 3 of Midnight Fog (£2.98)
+  assert.strictEqual(Store.quote('book', 'b_fog').price, 3.51);
+  Store.purchase('book', 'b_fog');
+  assert.strictEqual(Store.state.sales.at(-1).amount, 3.51);
+  fresh('u_priya');
+  Store.purchase('chapter', 'b_fog_c2');
+  const q = Store.quote('book', 'b_fog', 'FOG20'); // 20% off £6.49 = £5.19, less £1.49
+  assert.strictEqual(q.price, 3.7);
+  assert.strictEqual(q.credit, 1.49);
+});
+
+test('wait or pay: chapters become free after the waiting period', () => {
+  fresh('u_tom');
+  assert.strictEqual(Store.ownsChapter('u_tom', 'b_neon_c2'), true); // out 30 days, wait is 14
+  assert.strictEqual(Store.ownsChapter('u_tom', 'b_neon_c3'), false); // out 3 days
+  assert.ok(Store.freeAt(Store.chapter('b_neon_c3')) > Date.now());
+  Store.switchUser('u_fox');
+  assert.throws(() => Store.updateBook('b_neon', { waitFree: 5 }));
+  Store.updateBook('b_neon', { waitFree: 0 });
+  assert.strictEqual(Store.ownsChapter('u_tom', 'b_neon_c2'), false);
+});
+
+test('lending a book once to a friend', () => {
+  fresh('u_maya');
+  assert.ok(Store.ownsChapter('u_maya', 'b_compass_c3')); // borrowed from Priya
+  assert.strictEqual(Store.canDownload('u_maya', 'chapter', 'b_compass_c3'), false);
+  assert.throws(() => Store.lendBook('b_fog', 'u_ellen')); // not a friend
+  Store.lendBook('b_fog', 'u_daniel');
+  assert.ok(Store.activeLoan('b_fog', 'u_daniel'));
+  assert.ok(Store.ownsChapter('u_daniel', 'b_fog_c3') && !Store.canDownload('u_daniel', 'chapter', 'b_fog_c3'));
+  assert.strictEqual(Store.lendTargets(Store.me(), 'b_fog').length, 0); // only once
+});
+
+test('reading together and family voices', () => {
+  fresh('u_maya');
+  assert.ok(Store.ownsChapter('u_maya', 'k_dragonfriend_c3')); // Leo owns it, so Maya can read along
+  assert.strictEqual(Store.canDownload('u_maya', 'chapter', 'k_dragonfriend_c3'), false);
+  assert.strictEqual(Store.ownsChapter('u_tom', 'k_dragonfriend_c3'), false);
+  Store.readTogether('u_leo', 'k_dragonfriend_c2');
+  assert.strictEqual(Store.togetherFor('u_leo', 'k_dragonfriend_c2').length, 1);
+  assert.throws(() => Store.readTogether('u_zara', 'k_dragonfriend_c2')); // not her child
+  assert.throws(() => Store.addVoice('u_leo', 'k_dragonfriend_c2', 'data:text/plain,hi'));
+  Store.addVoice('u_leo', 'k_dragonfriend_c2', 'data:audio/webm;base64,AAAA', 3);
+  assert.strictEqual(Store.voicesFor('u_leo', 'k_dragonfriend_c2').length, 1);
+  assert.strictEqual(Store.notificationsFor('u_leo')[0].type, 'voice');
+  Store.switchUser('u_tom');
+  assert.throws(() => Store.addVoice('u_leo', 'k_dragonfriend_c2', 'data:audio/webm;base64,AAAA'));
+});
+
+test('author visits to book clubs, never to children\'s groups', () => {
+  fresh('u_daniel');
+  Store.setPlan('g_scifi', 'b_nebula', []);
+  Store.inviteAuthor('g_scifi', new Date(Date.now() + 3 * 86400000).toISOString());
+  const v = Store.group('g_scifi').visits[0];
+  Store.switchUser('u_maya');
+  assert.throws(() => Store.answerVisit('g_scifi', v.id, true)); // not the author
+  Store.switchUser('u_vance');
+  assert.throws(() => Store.postInGroup('g_scifi', 'b_nebula_c1', { text: 'hi' }));
+  Store.answerVisit('g_scifi', v.id, true);
+  Store.postInGroup('g_scifi', 'b_nebula_c1', { text: 'Thanks for reading!' });
+  assert.ok(Store.group('g_scifi').posts.at(-1).author);
+  Store.switchUser('u_leo');
+  assert.throws(() => Store.inviteAuthor('g_dragons', new Date(Date.now() + 86400000).toISOString()));
+});
+
+test('classes: teachers create them, parents add their children with the code', () => {
+  fresh('u_tom');
+  const id = Store.createClass('Willow Class');
+  const code = Store.group(id).code;
+  assert.throws(() => Store.joinClass('u_leo', code)); // Tom is not Leo's parent
+  Store.switchUser('u_maya');
+  assert.throws(() => Store.joinClass('u_leo', 'NOPE00'));
+  Store.joinClass('u_leo', code.toLowerCase());
+  assert.ok(Store.group(id).members.includes('u_leo'));
+  assert.strictEqual(Store.friendStatus('u_tom', 'u_leo'), 'none'); // still not friends
+  assert.ok(Store.planProgress('g_oak').every((p) => p.user.id !== 'u_rivera'));
+});
+
+test('your year in chapters', () => {
+  fresh();
+  const y = Store.yearInReview('u_daniel');
+  assert.strictEqual(y.longestStreak, 8);
+  assert.strictEqual(y.topAuthor.user.id, 'u_vance');
+  assert.ok(y.words > 0 && y.chapters === 24);
+});
