@@ -146,6 +146,9 @@ const Thumbs = (() => {
     ['friendly', 'Friendly reader', '3 or more friends', 'P', 4, 4, (x) => x.friends >= 3],
     ['book-club', 'Book club', 'In a group', 'G', 4, 0, (x) => x.groups >= 1],
     ['top-contributor', 'Published author', 'Published a book', 'P', 4, 2, (x) => x.published >= 1],
+    ['streak-3', '3-day streak', 'Read 3 days in a row', 'G', 4, 5, (x) => x.streak >= 3],
+    ['streak-7', '7-day streak', 'Read 7 days in a row', 'S', 7, 3, (x) => x.streak >= 7],
+    ['reviewer', 'Reviewer', 'Reviewed a book', 'G', 4, 1, (x) => x.reviews >= 1],
   ].map(([id, label, how, sheet, row, col, test]) => ({ id, label, how, sheet, row, col, test, src: `img/badges/${id}.webp` }));
 
   const groupPictures = [

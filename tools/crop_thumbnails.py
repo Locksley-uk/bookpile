@@ -2,7 +2,9 @@
 the three sheets in img/sheets/.
 
 Usage:
-    python3 tools/crop_thumbnails.py
+    python3 tools/crop_thumbnails.py [--force]
+
+Existing images are kept unless --force is given.
 
 What to cut, and from where, comes from js/thumbs.js (read through Node).
 Each thumbnail is saved as a round WebP with a transparent background:
@@ -12,6 +14,7 @@ Needs Pillow.
 import json
 import pathlib
 import subprocess
+import sys
 
 from PIL import Image, ImageDraw, ImageFilter
 
@@ -55,6 +58,9 @@ def main():
     mask = round_mask(SIZE)
     counts = {}
     for t in catalogue():
+        dest = ROOT / "img" / t["kind"] / f"{t['id']}.webp"
+        if dest.exists() and "--force" not in sys.argv:
+            continue
         _, xs, ys = LAYOUT[t["sheet"]]
         (x0, x1), (y0, y1) = xs[t["col"]], ys[t["row"]]
         crop = sheets[t["sheet"]].crop((x0, y0, x1, y1)).resize((SIZE, SIZE), Image.LANCZOS)

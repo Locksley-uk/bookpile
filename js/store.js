@@ -20,6 +20,7 @@ const Store = (() => {
         const parsed = JSON.parse(raw);
         if (parsed && parsed.version === Seed.VERSION) {
           s = parsed;
+          deliverReleases();
           return;
         }
       }
@@ -27,6 +28,7 @@ const Store = (() => {
       /* storage unavailable or corrupt: fall back to demo data */
     }
     s = Seed.create();
+    deliverReleases();
     persist();
   }
   function persist() {
@@ -43,6 +45,7 @@ const Store = (() => {
   const onChange = (f) => listeners.push(f);
   function reset() {
     s = Seed.create();
+    deliverReleases();
     commit();
   }
 
@@ -59,8 +62,19 @@ const Store = (() => {
   const book = (id) => s.books[id];
   const chapter = (id) => s.chapters[id];
   const chaptersOf = (bookId) => (s.books[bookId]?.chapterIds || []).map((id) => s.chapters[id]).filter(Boolean);
-  const lib = (userId) => s.library[userId] || (s.library[userId] = { books: [], chapters: [], reading: [], pile: [], finished: [] });
+  function lib(userId) {
+    const l = s.library[userId] || (s.library[userId] = { books: [], chapters: [], reading: [], pile: [], finished: [] });
+    l.progress ||= {};
+    l.wishlist ||= [];
+    l.follows ||= { books: [], authors: [] };
+    return l;
+  }
   const isChild = (u) => !!u && u.type === 'child';
+  const isAdmin = (u) => !!u && u.role === 'admin';
+  /** A chapter is out once its release time (if it has one) has passed. */
+  const released = (c) => !!c && (!c.releaseAt || c.releaseAt <= now());
+  /** Children's books are only shown once the Bookpile team has approved them. */
+  const approved = (b) => b.section !== 'kids' || !b.review || b.review === 'approved';
   const childrenOf = (id) => users().filter((u) => u.parentId === id);
   const friendsOf = (id) => (user(id)?.friends || []).map(user).filter(Boolean);
   const target = (kind, id) => (kind === 'book' ? book(id) : chapter(id));
@@ -69,12 +83,19 @@ const Store = (() => {
   function canSeeBook(viewer, b) {
     if (!b || !viewer) return false;
     if (isChild(viewer) && b.section !== 'kids') return false;
-    if (b.authorId === viewer.id) return true;
-    if (b.published) return true;
+    if (b.authorId === viewer.id || isAdmin(viewer)) return true;
+    if (b.published && approved(b)) return true;
     return lib(viewer.id).books.includes(b.id) || b.chapterIds.some((c) => lib(viewer.id).chapters.includes(c));
   }
   const visibleBooks = (viewer, section) =>
-    Object.values(s.books).filter((b) => b.published && (!section || b.section === section) && canSeeBook(viewer, b));
+    Object.values(s.books).filter((b) => b.published && approved(b) && (!section || b.section === section) && canSeeBook(viewer, b));
+  /** The chapters this viewer can see: unreleased ones only for the author. */
+  function chaptersFor(viewer, bookId) {
+    const b = book(bookId);
+    return chaptersOf(bookId).filter((c) => released(c) || b?.authorId === viewer?.id);
+  }
+  /** Scheduled chapters not yet out, for showing "coming soon". */
+  const upcomingChapters = (bookId) => chaptersOf(bookId).filter((c) => !released(c));
 
   function canViewProfile(viewer, t) {
     if (!viewer || !t) return false;
@@ -83,7 +104,7 @@ const Store = (() => {
     if (isChild(t)) return t.parentId === viewer.id;
     return true;
   }
-  const canConnect = (a, b) => !!a && !!b && a.id !== b.id && a.type === b.type;
+  const canConnect = (a, b) => !!a && !!b && a.id !== b.id && a.type === b.type && !isAdmin(a) && !isAdmin(b);
 
   function ownsBook(userId, bookId) {
     const b = book(bookId);
@@ -93,6 +114,7 @@ const Store = (() => {
   function ownsChapter(userId, chId) {
     const c = chapter(chId);
     if (!c) return false;
+    if (!released(c) && book(c.bookId)?.authorId !== userId) return false;
     return c.price === 0 || ownsBook(userId, c.bookId) || lib(userId).chapters.includes(chId);
   }
   const owns = (userId, kind, id) => (kind === 'book' ? ownsBook(userId, id) : ownsChapter(userId, id));
@@ -157,30 +179,104 @@ const Store = (() => {
 
   // ---------- buying ----------
   const priceOf = (kind, id) => target(kind, id)?.price ?? 0;
-  function grant(toId, kind, id, payerId) {
+  function grant(toId, kind, id, payerId, amount = priceOf(kind, id), extra = {}) {
     const l = lib(toId);
     const list = kind === 'book' ? l.books : l.chapters;
     if (!list.includes(id)) list.push(id);
-    s.sales.push({ id: uid('s'), buyerId: toId, payerId, kind, targetId: id, amount: priceOf(kind, id), at: now() });
+    s.sales.push({ id: uid('s'), buyerId: toId, payerId, kind, targetId: id, amount: Math.round(amount * 100) / 100, at: now(), ...extra });
     log(toId, 'bought', { kind, id });
   }
+
+  // ---------- discount codes ----------
+  const codes = () => (s.codes ||= []);
+  const findCode = (code) => codes().find((c) => c.code === String(code || '').trim().toUpperCase());
+  /** The price after a discount code, and whether the code applied. */
+  function quote(kind, id, code) {
+    const base = priceOf(kind, id);
+    const c = code ? findCode(code) : null;
+    const b = bookOfTarget(kind, id);
+    if (!c || !b || c.bookId !== b.id || !c.active) return { price: base, applied: false, code: c ? c.code : null, valid: !code };
+    return { price: Math.round(base * (100 - c.percent)) / 100, applied: true, code: c.code, percent: c.percent, valid: true };
+  }
+  function createCode(bookId, code, percent) {
+    const b = myBook(bookId);
+    code = String(code || '').trim().toUpperCase();
+    if (!/^[A-Z0-9]{3,16}$/.test(code)) fail('Codes are 3 to 16 letters or numbers.');
+    if (findCode(code)) fail('That code is already in use.');
+    percent = Math.round(Number(percent));
+    if (!(percent >= 5 && percent <= 90)) fail('Discounts must be between 5% and 90%.');
+    codes().push({ code, bookId: b.id, authorId: b.authorId, percent, uses: 0, active: true, at: now() });
+    commit();
+  }
+  function setCodeActive(code, active) {
+    const c = findCode(code);
+    if (!c) return;
+    myBook(c.bookId);
+    c.active = !!active;
+    commit();
+  }
+  const codesFor = (bookId) => codes().filter((c) => c.bookId === bookId);
+
+  // ---------- pocket money ----------
+  const monthStart = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1).getTime(); };
+  function allowanceLeft(childId) {
+    const c = user(childId);
+    if (!c || !c.allowance) return 0;
+    const spent = s.sales.filter((x) => x.buyerId === childId && x.payerId === childId && x.at >= monthStart()).reduce((n, x) => n + x.amount, 0);
+    return Math.max(0, Math.round((c.allowance - spent) * 100) / 100);
+  }
   /** Returns 'bought' | 'requested' | 'already-requested' | 'owned'. */
-  function purchase(kind, id) {
+  function purchase(kind, id, code) {
     const u = me();
     const b = bookOfTarget(kind, id);
-    if (!canSeeBook(u, b) || !b.published) fail('This is not for sale.');
+    if (!canSeeBook(u, b) || !b.published || !approved(b)) fail('This is not for sale.');
+    if (kind === 'chapter' && !released(chapter(id))) fail('This chapter is not out yet.');
     if (owns(u.id, kind, id)) return 'owned';
     if (isChild(u)) {
       if (!u.parentId) fail('Ask a grown-up to link your account first.');
+      const price = priceOf(kind, id);
+      if (price > 0 && allowanceLeft(u.id) >= price) {
+        grant(u.id, kind, id, u.id);
+        commit();
+        return 'bought';
+      }
       const dupe = s.requests.some((r) => r.childId === u.id && r.kind === kind && r.targetId === id && r.status === 'pending');
       if (dupe) return 'already-requested';
       s.requests.push({ id: uid('req'), childId: u.id, parentId: u.parentId, kind, targetId: id, status: 'pending', at: now() });
       commit();
       return 'requested';
     }
-    grant(u.id, kind, id, u.id);
+    const q = quote(kind, id, code);
+    if (code && !q.applied) fail('That code does not work for this book.');
+    if (q.applied) findCode(q.code).uses++;
+    grant(u.id, kind, id, u.id, q.price, q.applied ? { code: q.code } : {});
     commit();
     return 'bought';
+  }
+  /** Who `from` can give a book to: adult friends, or their own children for children's books. */
+  function giftTargets(from, bookId) {
+    const b = book(bookId);
+    if (!from || isChild(from) || !b) return [];
+    const list = friendsOf(from.id).filter((f) => canConnect(from, f) && canSeeBook(f, b));
+    if (b.section === 'kids') list.push(...childrenOf(from.id));
+    return list;
+  }
+  function giftBook(bookId, toId, note) {
+    const u = me();
+    if (!giftTargets(u, bookId).some((t) => t.id === toId)) fail('You can give books to your friends, or children\'s books to your own children.');
+    if (ownsBook(toId, bookId)) fail(`${user(toId).name} already has this book.`);
+    grant(toId, 'book', bookId, u.id, priceOf('book', bookId), { gift: true });
+    const l = lib(toId);
+    l.wishlist = l.wishlist.filter((x) => x !== bookId);
+    notify(toId, { type: 'gift', from: u.id, bookId, note: String(note || '').trim().slice(0, 300) });
+    commit();
+  }
+  function toggleWishlist(bookId) {
+    const u = me();
+    if (!canSeeBook(u, book(bookId))) fail('You cannot add this book.');
+    const l = lib(u.id);
+    l.wishlist = l.wishlist.includes(bookId) ? l.wishlist.filter((x) => x !== bookId) : [bookId, ...l.wishlist];
+    commit();
   }
   function resolveRequest(reqId, approve) {
     const r = s.requests.find((x) => x.id === reqId);
@@ -223,7 +319,10 @@ const Store = (() => {
     }
   }
   const unreadCount = (userId) =>
-    inbox(userId).filter((r) => !r.read).length + requestsFor(userId).filter((r) => r.status === 'pending').length;
+    inbox(userId).filter((r) => !r.read).length +
+    requestsFor(userId).filter((r) => r.status === 'pending').length +
+    notificationsFor(userId).filter((n) => !n.read).length +
+    friendApprovalsFor(userId).length;
 
   // ---------- friends ----------
   function friendStatus(a, b) {
@@ -249,9 +348,35 @@ const Store = (() => {
     if (idx < 0) return;
     s.friendRequests.splice(idx, 1);
     if (accept && canConnect(u, user(fromId))) {
-      u.friends.push(fromId);
-      user(fromId).friends.push(u.id);
-      log(u.id, 'friended', { otherId: fromId });
+      const need = [u, user(fromId)].filter((c) => isChild(c) && c.parentId && c.approveFriends !== false).map((c) => c.parentId);
+      if (need.length) {
+        (s.friendApprovals ||= []).push({ id: uid('fa'), a: fromId, b: u.id, need: [...new Set(need)], ok: [], at: now() });
+        commit();
+        return 'needs-approval';
+      }
+      makeFriends(u.id, fromId);
+    }
+    commit();
+  }
+  function makeFriends(a, b) {
+    if (!user(a).friends.includes(b)) user(a).friends.push(b);
+    if (!user(b).friends.includes(a)) user(b).friends.push(a);
+    log(a, 'friended', { otherId: b });
+  }
+  const friendApprovalsFor = (parentId) => (s.friendApprovals || []).filter((f) => f.need.includes(parentId) && !f.ok.includes(parentId));
+  const pendingFriendshipsOf = (childId) => (s.friendApprovals || []).filter((f) => f.a === childId || f.b === childId);
+  function decideFriendship(approvalId, yes) {
+    const u = me();
+    const f = (s.friendApprovals || []).find((x) => x.id === approvalId);
+    if (!f || !f.need.includes(u.id)) fail('Request not found.');
+    if (!yes) {
+      s.friendApprovals = s.friendApprovals.filter((x) => x !== f);
+    } else {
+      if (!f.ok.includes(u.id)) f.ok.push(u.id);
+      if (f.need.every((p) => f.ok.includes(p))) {
+        makeFriends(f.a, f.b);
+        s.friendApprovals = s.friendApprovals.filter((x) => x !== f);
+      }
     }
     commit();
   }
@@ -331,6 +456,211 @@ const Store = (() => {
     commit();
   }
 
+  // ---------- review of children's books ----------
+  function submitForReview(b) {
+    b.review = 'pending';
+    b.reviewNote = '';
+    b.submittedAt = now();
+  }
+  const reviewQueue = () => Object.values(s.books).filter((b) => b.section === 'kids' && b.published && b.review === 'pending').sort((a, b) => a.submittedAt - b.submittedAt);
+  function decideReview(bookId, approve, note) {
+    const u = me();
+    if (!isAdmin(u)) fail('Only the Bookpile team can review books.');
+    const b = book(bookId);
+    if (!b || b.review !== 'pending') fail('This book is not waiting for review.');
+    note = String(note || '').trim().slice(0, 500);
+    if (!approve && !note) fail('Tell the author what to change.');
+    b.review = approve ? 'approved' : 'changes';
+    b.reviewNote = note;
+    b.reviewedAt = now();
+    notify(b.authorId, { type: approve ? 'review-approved' : 'review-changes', bookId, note: b.reviewNote });
+    if (approve) log(b.authorId, 'published', { bookId });
+    commit();
+  }
+
+  // ---------- notifications ----------
+  function notify(userId, data) {
+    (s.notifications ||= []).unshift({ id: uid('n'), userId, at: now(), read: false, ...data });
+    if (s.notifications.length > 500) s.notifications.length = 500;
+  }
+  const notificationsFor = (userId) => (s.notifications || []).filter((n) => n.userId === userId);
+  function markNotificationsRead() {
+    const u = me();
+    let changed = false;
+    for (const n of s.notifications || []) if (n.userId === u.id && !n.read) { n.read = true; changed = true; }
+    if (changed) commit();
+  }
+  /** Tell followers about chapters whose release time has passed. Runs on load and on each render. */
+  function deliverReleases() {
+    let changed = false;
+    for (const c of Object.values(s.chapters)) {
+      if (!c.releaseAt || c.announced || !released(c)) continue;
+      c.announced = true;
+      changed = true;
+      const b = book(c.bookId);
+      if (!b || !b.published || !approved(b)) continue;
+      const fans = new Set();
+      for (const [id, l] of Object.entries(s.library)) {
+        if (l.follows?.books?.includes(b.id) || l.follows?.authors?.includes(b.authorId)) fans.add(id);
+      }
+      fans.delete(b.authorId);
+      for (const id of fans) if (canSeeBook(user(id), b)) notify(id, { type: 'chapter', bookId: b.id, chapterId: c.id });
+    }
+    if (changed) persist();
+    return changed;
+  }
+
+  // ---------- following ----------
+  function toggleFollow(kind, id) {
+    const u = me();
+    const f = lib(u.id).follows;
+    const list = kind === 'author' ? f.authors : f.books;
+    const i = list.indexOf(id);
+    if (i >= 0) list.splice(i, 1);
+    else list.push(id);
+    commit();
+  }
+  const follows = (userId, kind, id) => (kind === 'author' ? lib(userId).follows.authors : lib(userId).follows.books).includes(id);
+
+  // ---------- reading progress and streaks ----------
+  const DAY = 86400000;
+  const dayKey = (t) => { const d = new Date(t); return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; };
+  /** Called when someone opens a chapter they can read. */
+  function recordRead(chId) {
+    const u = me();
+    const c = chapter(chId);
+    if (!c || !ownsChapter(u.id, chId)) return;
+    const l = lib(u.id);
+    l.progress[c.bookId] = { chapterId: chId, at: now() };
+    if (!shelfOf(u.id, c.bookId)) l.reading.unshift(c.bookId);
+    const log_ = (s.readLog ||= []);
+    if (!log_.some((r) => r.userId === u.id && r.chapterId === chId && dayKey(r.at) === dayKey(now()))) {
+      log_.push({ userId: u.id, bookId: c.bookId, chapterId: chId, at: now() });
+      if (log_.length > 5000) log_.splice(0, log_.length - 5000);
+    }
+    persist();
+  }
+  /** Books someone has started and not finished, most recent first, with the chapter to open next. */
+  function continueReading(userId) {
+    const l = lib(userId);
+    return Object.entries(l.progress)
+      .map(([bookId, p]) => {
+        const b = book(bookId);
+        if (!b || l.finished.includes(bookId) || !canSeeBook(user(userId), b)) return null;
+        const list = chaptersFor(user(userId), bookId);
+        const i = list.findIndex((c) => c.id === p.chapterId);
+        const next = list[i + 1];
+        return { book: b, current: chapter(p.chapterId), index: i, total: list.length, next, at: p.at };
+      })
+      .filter(Boolean)
+      .sort((a, b) => b.at - a.at);
+  }
+  function streakOf(userId) {
+    const days = new Set((s.readLog || []).filter((r) => r.userId === userId).map((r) => dayKey(r.at)));
+    let n = 0;
+    let t = now();
+    if (!days.has(dayKey(t))) t -= DAY; // a streak survives until the end of today
+    while (days.has(dayKey(t))) { n++; t -= DAY; }
+    return n;
+  }
+  function weekSummary(userId) {
+    const since = now() - 7 * DAY;
+    const reads = (s.readLog || []).filter((r) => r.userId === userId && r.at >= since);
+    const finished = s.activity.filter((a) => a.userId === userId && a.type === 'shelf' && a.shelf === 'finished' && a.at >= since).map((a) => book(a.bookId)).filter(Boolean);
+    const days = new Set(reads.map((r) => dayKey(r.at)));
+    return { chapters: reads.length, books: [...new Set(reads.map((r) => r.bookId))].map(book).filter(Boolean), finished, days: days.size, streak: streakOf(userId) };
+  }
+  /** How many different readers opened each chapter of a book. */
+  function chapterStats(bookId) {
+    const reads = (s.readLog || []).filter((r) => r.bookId === bookId);
+    return chaptersOf(bookId).map((c) => ({ chapter: c, readers: new Set(reads.filter((r) => r.chapterId === c.id).map((r) => r.userId)).size }));
+  }
+
+  // ---------- reviews ----------
+  const REACTIONS = { loved: 'Loved it!', funny: 'So funny', exciting: 'Really exciting', scary: 'A bit scary', 'want-more': 'Want more!', 'not-for-me': 'Not for me' };
+  const reviewsOf = (bookId) => (s.reviews ||= []).filter((r) => r.bookId === bookId);
+  /** Reviews this viewer may see, friends and family first. */
+  function reviewsFor(viewer, bookId) {
+    const close = new Set([...(viewer.friends || []), ...childrenOf(viewer.id).map((c) => c.id), viewer.parentId, viewer.id].filter(Boolean));
+    return reviewsOf(bookId)
+      .filter((r) => user(r.userId) && (isChild(viewer) ? isChild(user(r.userId)) || r.userId === viewer.parentId : !isChild(user(r.userId)) || close.has(r.userId)))
+      .sort((a, b) => (close.has(b.userId) - close.has(a.userId)) || b.at - a.at)
+      .map((r) => ({ ...r, close: close.has(r.userId) && r.userId !== viewer.id }));
+  }
+  function writeReview(bookId, { text, reaction }) {
+    const u = me();
+    const b = book(bookId);
+    if (!canSeeBook(u, b)) fail('You cannot review this book.');
+    if (b.authorId === u.id) fail('You cannot review your own book.');
+    const all = (s.reviews ||= []);
+    const existing = all.find((r) => r.userId === u.id && r.bookId === bookId);
+    const entry = { id: existing?.id || uid('rv'), userId: u.id, bookId, at: now() };
+    if (isChild(u)) {
+      // Young readers choose a reaction instead of writing free text.
+      if (!REACTIONS[reaction]) fail('Pick how the book made you feel.');
+      entry.reaction = reaction;
+    } else {
+      text = String(text || '').trim();
+      if (text.length < 3) fail('Write a few words about the book.');
+      entry.text = text.slice(0, 1500);
+    }
+    if (existing) all.splice(all.indexOf(existing), 1, entry);
+    else all.unshift(entry);
+    log(u.id, 'reviewed', { bookId });
+    commit();
+  }
+  function deleteReview(bookId) {
+    const u = me();
+    s.reviews = (s.reviews || []).filter((r) => !(r.userId === u.id && r.bookId === bookId));
+    commit();
+  }
+
+  // ---------- book club plans and discussion ----------
+  function setPlan(gid, bookId, dues) {
+    const g = group(gid);
+    const u = me();
+    if (!g || g.ownerId !== u.id) fail('Only the group owner can set the reading plan.');
+    const b = book(bookId);
+    if (!b || !g.members.every((m) => canSeeBook(user(m), b))) fail('Pick a book every member can read.');
+    const list = chaptersFor(u, bookId);
+    g.plan = { bookId, schedule: list.map((c, i) => ({ chapterId: c.id, due: Date.parse(dues[i]) || now() + (i + 1) * 7 * DAY })) };
+    log(u.id, 'plan', { groupId: gid, bookId });
+    commit();
+  }
+  function clearPlan(gid) {
+    const g = group(gid);
+    if (!g || g.ownerId !== me().id) fail('Only the group owner can change the reading plan.');
+    g.plan = null;
+    commit();
+  }
+  function postInGroup(gid, chapterId, { text, reaction }) {
+    const g = group(gid);
+    const u = me();
+    if (!g || !g.members.includes(u.id)) fail('Only members can post here.');
+    const entry = { id: uid('p'), userId: u.id, chapterId, at: now() };
+    if (isChild(u)) {
+      if (!REACTIONS[reaction]) fail('Pick a reaction.');
+      entry.reaction = reaction;
+    } else {
+      text = String(text || '').trim();
+      if (!text) fail('Write something first.');
+      entry.text = text.slice(0, 1000);
+    }
+    (g.posts ||= []).push(entry);
+    commit();
+  }
+  /** Where each member is in the group's plan book: the number of the chapter they last opened. */
+  function planProgress(gid) {
+    const g = group(gid);
+    if (!g?.plan) return [];
+    const ids = g.plan.schedule.map((x) => x.chapterId);
+    return g.members.map((m) => {
+      const p = lib(m).progress[g.plan.bookId];
+      const finished = lib(m).finished.includes(g.plan.bookId);
+      return { user: user(m), upTo: finished ? ids.length : p ? ids.indexOf(p.chapterId) + 1 : 0 };
+    });
+  }
+
   // ---------- badges ----------
   function statsFor(userId) {
     const l = lib(userId);
@@ -345,7 +675,9 @@ const Store = (() => {
       recommended: s.recommendations.filter((x) => x.from === userId).length,
       friends: (user(userId)?.friends || []).length,
       groups: groupsOf(userId).length,
-      published: Object.values(s.books).filter((b) => b.authorId === userId && b.published).length,
+      published: Object.values(s.books).filter((b) => b.authorId === userId && b.published && approved(b)).length,
+      streak: streakOf(userId),
+      reviews: (s.reviews || []).filter((r) => r.userId === userId).length,
     };
   }
   /** Every badge, each marked earned or not for this person. */
@@ -358,6 +690,7 @@ const Store = (() => {
   function switchUser(id) {
     if (!user(id)) return;
     s.currentUserId = id;
+    deliverReleases();
     commit();
   }
   function createUser({ name, type, parentId, bio }) {
@@ -381,6 +714,19 @@ const Store = (() => {
     // young readers see the children's portraits first
     return isChild(u) ? [...list.filter((a) => a.childOnly), ...list.filter((a) => !a.childOnly)] : list;
   };
+  const AGE_BANDS = { picture: 'Picture books (3 to 6)', early: 'Early readers (5 to 8)', middle: 'Middle grade (8 to 12)' };
+  function setChildSettings(childId, { allowance, approveFriends, ageBand }) {
+    const c = user(childId);
+    if (!c || c.parentId !== me().id) fail('You can only change settings for your own children.');
+    if (allowance !== undefined) {
+      const n = Math.round(Number(allowance) * 100) / 100;
+      if (!(n >= 0 && n <= 50)) fail('Pocket money must be between £0 and £50 a month.');
+      c.allowance = n;
+    }
+    if (approveFriends !== undefined) c.approveFriends = !!approveFriends;
+    if (ageBand !== undefined) c.ageBand = AGE_BANDS[ageBand] ? ageBand : null;
+    commit();
+  }
   function updateProfile({ name, bio, avatar }) {
     const u = me();
     if (avatar !== undefined) {
@@ -440,6 +786,7 @@ const Store = (() => {
   }
   function updateBook(id, patch) {
     const b = myBook(id);
+    const before = { title: b.title, blurb: b.blurb, section: b.section, image: b.image, ageBand: b.ageBand, published: b.published };
     if (patch.title !== undefined) {
       const t = String(patch.title).trim();
       if (!t) fail('The title cannot be empty.');
@@ -450,12 +797,22 @@ const Store = (() => {
     if (patch.section !== undefined) b.section = patch.section === 'kids' ? 'kids' : 'adults';
     if (patch.price !== undefined) b.price = cleanPrice(patch.price);
     if (patch.color !== undefined && /^#[0-9a-f]{6}$/i.test(patch.color)) b.color = patch.color;
+    if (patch.ongoing !== undefined) b.ongoing = !!patch.ongoing;
+    if (patch.ageBand !== undefined) b.ageBand = AGE_BANDS[patch.ageBand] ? patch.ageBand : null;
+    if (patch.image !== undefined) {
+      if (patch.image && !/^data:image\/(jpeg|png|webp);base64,/.test(patch.image)) fail('Covers must be a JPEG, PNG or WebP image.');
+      if (patch.image && patch.image.length > 600000) fail('That cover is too large. Try a smaller image.');
+      b.image = patch.image || null;
+    }
     if (patch.published !== undefined) {
       if (patch.published && !b.chapterIds.length) fail('Add at least one chapter before publishing.');
-      const was = b.published;
       b.published = !!patch.published;
-      if (b.published && !was) log(b.authorId, 'published', { bookId: b.id });
     }
+    // A children's book goes to the Bookpile team when it is first published,
+    // and again whenever what readers see of it changes.
+    const changed = ['title', 'blurb', 'section', 'image', 'ageBand'].some((k) => before[k] !== b[k]);
+    if (b.section === 'kids' && b.published && (!before.published || changed)) submitForReview(b);
+    else if (b.section !== 'kids' && b.published && !before.published) log(b.authorId, 'published', { bookId: b.id });
     commit();
   }
   const salesOfBook = (bookId) => s.sales.filter((x) => (x.kind === 'book' ? x.targetId === bookId : chapter(x.targetId)?.bookId === bookId));
@@ -467,13 +824,20 @@ const Store = (() => {
     for (const l of Object.values(s.library)) for (const k of SHELVES) l[k] = l[k].filter((x) => x !== id);
     commit();
   }
-  function addChapter(bookId, { title, price, content }) {
+  function cleanRelease(at) {
+    if (!at) return null;
+    const t = typeof at === 'number' ? at : Date.parse(at);
+    if (!Number.isFinite(t)) fail('That release date is not valid.');
+    return t <= now() ? null : t;
+  }
+  function addChapter(bookId, { title, price, content, releaseAt }) {
     const b = myBook(bookId);
     content = String(content || '').trim();
     if (!content) fail('The chapter has no text.');
-    const c = { id: uid('c'), bookId, title: String(title || '').trim().slice(0, 120) || `Chapter ${b.chapterIds.length + 1}`, price: cleanPrice(price || 0), content };
+    const c = { id: uid('c'), bookId, title: String(title || '').trim().slice(0, 120) || `Chapter ${b.chapterIds.length + 1}`, price: cleanPrice(price || 0), content, releaseAt: cleanRelease(releaseAt) };
     s.chapters[c.id] = c;
     b.chapterIds.push(c.id);
+    if (b.section === 'kids' && b.published) submitForReview(b);
     commit();
     return c.id;
   }
@@ -502,7 +866,13 @@ const Store = (() => {
     if (patch.content !== undefined) {
       const t = String(patch.content).trim();
       if (!t) fail('The chapter has no text.');
+      if (t !== c.content && book(c.bookId).section === 'kids' && book(c.bookId).published) submitForReview(book(c.bookId));
       c.content = t;
+    }
+    if (patch.releaseAt !== undefined) {
+      if (released(c) && patch.releaseAt) fail('This chapter is already out, so it cannot be scheduled.');
+      c.releaseAt = cleanRelease(patch.releaseAt);
+      c.announced = false;
     }
     commit();
   }
@@ -561,6 +931,12 @@ const Store = (() => {
 
   return {
     load, reset, onChange, get state() { return s; },
+    isAdmin, released, approved, chaptersFor, upcomingChapters, AGE_BANDS, REACTIONS,
+    quote, createCode, setCodeActive, codesFor, allowanceLeft, giftTargets, giftBook, toggleWishlist,
+    friendApprovalsFor, pendingFriendshipsOf, decideFriendship, setChildSettings,
+    reviewQueue, decideReview, notificationsFor, markNotificationsRead, deliverReleases, toggleFollow, follows,
+    recordRead, continueReading, streakOf, weekSummary, chapterStats,
+    reviewsFor, writeReview, deleteReview, setPlan, clearPlan, postInGroup, planProgress,
     me, user, users, book, chapter, chaptersOf, lib, isChild, childrenOf, friendsOf, target, bookOfTarget,
     canSeeBook, visibleBooks, canViewProfile, canConnect, ownsBook, ownsChapter, owns, shelfOf, recommendTargets,
     myRating, avgRating, rate, activityOf, setShelf,

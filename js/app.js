@@ -12,7 +12,7 @@
   const words = (t) => (String(t || '').trim().match(/\S+/g) || []).length;
   const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
   const slug = (t) => String(t).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'book';
-  const SHELF_LABEL = { reading: 'Reading now', pile: 'Book pile', finished: 'Finished' };
+  const SHELF_LABEL = { reading: 'Reading now', pile: 'Book pile', finished: 'Finished', wishlist: 'Wishlist' };
   function ago(t) {
     const m = Math.round((Date.now() - t) / 60000);
     if (m < 1) return 'just now';
@@ -30,6 +30,35 @@
       .filter(Boolean)
       .map((p) => `<p>${esc(p).replace(/\n/g, '<br>')}</p>`)
       .join('');
+
+  const dateStr = (t) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  function dueStr(t) {
+    const d = Math.round((new Date(t).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 86400000);
+    if (d === 0) return 'today';
+    if (d === 1) return 'tomorrow';
+    if (d === -1) return 'yesterday';
+    return d > 0 ? `in ${d} days` : `${-d} days ago`;
+  }
+  const localInput = (t, withTime) => {
+    const d = new Date(t - new Date(t).getTimezoneOffset() * 60000).toISOString();
+    return withTime ? d.slice(0, 16) : d.slice(0, 10);
+  };
+
+  // Reading settings are a per-reader convenience, kept in this browser only.
+  const READER_KEY = 'bookpile.reader';
+  const readerPrefs = { size: 1, spacing: 'normal', font: 'book', night: false };
+  try {
+    Object.assign(readerPrefs, JSON.parse(localStorage.getItem(READER_KEY) || '{}'));
+  } catch (e) {
+    /* storage unavailable: use the defaults */
+  }
+  function saveReaderPrefs() {
+    try {
+      localStorage.setItem(READER_KEY, JSON.stringify(readerPrefs));
+    } catch (e) {
+      /* not saved: settings still apply for this visit */
+    }
+  }
 
   function toast(msg, kind = '') {
     toastEl.textContent = msg;
@@ -95,7 +124,7 @@
       <span class="bc-title">${esc(b.title)}</span>
       <span class="bc-author">${esc(S.user(b.authorId)?.name || '')}</span>
       ${r.count ? stars(r.avg, r.count) : ''}
-      <span class="bc-price">${money(b.price)}</span>${extra}
+      <span class="bc-price">${money(b.price)}${b.ongoing ? ' <span class="pill tiny">Ongoing</span>' : ''}</span>${extra}
     </a>`;
   }
   const grid = (books, empty = 'Nothing here yet.') =>
@@ -124,9 +153,18 @@
     const parts = path.split('/').filter(Boolean);
     return { parts, query: new URLSearchParams(query || '') };
   }
-  const ui = { q: { adults: '', kids: '' }, genre: { adults: '', kids: '' }, peopleQ: '', libTab: 'reading' };
+  const ui = {
+    q: { adults: '', kids: '' },
+    genre: { adults: '', kids: '' },
+    price: { adults: 'all', kids: 'all' },
+    sort: { adults: '', kids: '' },
+    age: undefined, // children's age band filter; undefined means "use the child's own band"
+    peopleQ: '',
+    libTab: 'reading',
+  };
 
   function render() {
+    S.deliverReleases();
     const u = S.me();
     const { parts, query } = parse();
     const [page, a] = parts;
@@ -157,6 +195,8 @@
       friends: () => friends(),
       group: () => groupPage(S.group(a)),
       inbox: () => inboxPage(),
+      family: () => familyPage(),
+      review: () => reviewPage(),
       author: () => author(a, parts[2], query),
     };
     try {
@@ -179,7 +219,7 @@
     const unread = S.unreadCount(u.id);
     const links = child
       ? [['', 'Home'], ['library', 'My books'], ['friends', 'Friends'], ['inbox', 'Inbox', unread]]
-      : [['', 'Discover'], ['kids', "Children's"], ['library', 'Library'], ['friends', 'Friends'], ['inbox', 'Inbox', unread], ['author', 'Authors']];
+      : [['', 'Discover'], ['kids', "Children's"], ['library', 'Library'], ['friends', 'Friends'], ['inbox', 'Inbox', unread], S.isAdmin(u) ? ['review', 'Review', S.reviewQueue().length] : ['author', 'Authors']];
     const nav = links
       .map(([p, label, n]) => `<a href="#/${p}" class="${page === p || (p === 'kids' && kids && !child && ['book', 'read', 'kids'].includes(page)) ? 'active' : ''}">${label}${n ? ` <b class="badge">${n}</b>` : ''}</a>`)
       .join('');
@@ -199,11 +239,25 @@
     `<section class="panel center"><h1>Not here</h1><p>${esc(msg)}</p><p><a class="btn" href="#/">Go home</a></p></section>`;
 
   // ---------- catalogue ----------
+  const ageFilter = (u) => (ui.age !== undefined ? ui.age : S.isChild(u) ? u.ageBand || '' : '');
+  function continueStrip(u, section) {
+    const items = S.continueReading(u.id).filter((x) => x.index >= 0 && (!section || x.book.section === section)).slice(0, 4);
+    if (!items.length) return '';
+    return `<section><h2>Continue reading</h2><div class="continue-strip">${items
+      .map((x) => {
+        const nextOk = x.next && S.ownsChapter(u.id, x.next.id);
+        const target = nextOk ? x.next : x.current;
+        const pct = Math.round(((x.index + 1) / x.total) * 100);
+        return `<a class="continue-card" href="#/read/${target.id}">${cover(x.book, 'xs')}<span class="cc-body"><b>${esc(x.book.title)}</b><small>Chapter ${x.index + 1} of ${x.total} · ${ago(x.at)}</small><span class="progress" role="img" aria-label="${pct}% read"><i style="width:${pct}%"></i></span><em>${nextOk ? `Start chapter ${x.index + 2}` : `Back to chapter ${x.index + 1}`}</em></span></a>`;
+      })
+      .join('')}</div></section>`;
+  }
   function catalog(section) {
     const u = S.me();
     const child = S.isChild(u);
-    const all = S.visibleBooks(u, section);
-    const genres = [...new Set(all.map((b) => b.genre))].sort();
+    const age = section === 'kids' ? ageFilter(u) : '';
+    const all = S.visibleBooks(u, section).filter((b) => !age || b.ageBand === age);
+    const genres = [...new Set(S.visibleBooks(u, section).map((b) => b.genre))].sort();
 
     const friendItems = [];
     const people = [...S.friendsOf(u.id).filter((f) => S.canConnect(u, f)), ...(section === 'kids' && !child ? S.childrenOf(u.id) : [])];
@@ -229,9 +283,20 @@
         : `<section class="hero">${heroMark}<h1>One more chapter?</h1>
            <p>Buy a whole book or just the chapter you want. Download it as an ebook, rate it, and see what your friends have in their pile.</p></section>`;
 
+    const sel = (key, opts, label) =>
+      `<label class="filter"><span>${label}</span><select data-change="filter" data-key="${key}" data-section="${section}">${opts.map(([v, l]) => `<option value="${v}" ${ui[key][section] === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`;
     return `${hero}
+      ${continueStrip(u, section)}
       <section class="toolbar">
-        <label class="search"><span class="sr">Search</span><input type="search" placeholder="Search titles and authors" value="${esc(ui.q[section])}" data-input="search" data-section="${section}"></label>
+        <div class="search-row">
+          <label class="search"><span class="sr">Search</span><input type="search" placeholder="Search titles and authors" value="${esc(ui.q[section])}" data-input="search" data-section="${section}"></label>
+          ${sel('price', [['all', 'Any price'], ['free', 'Free to read'], ['4', 'Under £4'], ['6', 'Under £6']], 'Price')}
+          ${sel('sort', [['', 'A to Z'], ['rating', 'Top rated'], ['new', 'Newest'], ['price', 'Lowest price'], ['short', 'Shortest']], 'Sort')}
+        </div>
+        ${section === 'kids' ? `<div class="chips ages" role="group" aria-label="Age">
+          <button class="chip ${!age ? 'on' : ''}" data-action="age" data-age="">All ages</button>
+          ${Object.entries(S.AGE_BANDS).map(([k, l]) => `<button class="chip ${age === k ? 'on' : ''}" data-action="age" data-age="${k}">${esc(l)}</button>`).join('')}
+        </div>` : ''}
         <div class="chips" role="group" aria-label="Genre">
           <button class="chip ${!ui.genre[section] ? 'on' : ''}" data-action="genre" data-section="${section}" data-genre="">All</button>
           ${genres.map((g) => `<button class="chip ${ui.genre[section] === g ? 'on' : ''}" data-action="genre" data-section="${section}" data-genre="${esc(g)}">${esc(g)}</button>`).join('')}
@@ -247,14 +312,33 @@
       <section><h2>All books</h2><p class="muted">${plural(all.length, 'book')}. ${free.some((b) => b.price === 0) ? 'Every book has a free first chapter, and some are free to read in full.' : 'Every book has a free first chapter.'}</p>${grid([...all].sort((a, b) => a.title.replace(/^The /, '').localeCompare(b.title.replace(/^The /, ''))))}</section>`;
   }
   const heroMark = '<svg class="hero-mark" viewBox="0 0 64 64" aria-hidden="true"><use href="#mark"/></svg>';
+  const bookWords = (b) => words(S.chaptersOf(b.id).map((c) => c.content).join(' '));
+  function sortBooks(list, how) {
+    const title = (b) => b.title.replace(/^The /, '');
+    const by = {
+      rating: (a, b) => S.avgRating('book', b.id).avg - S.avgRating('book', a.id).avg,
+      new: (a, b) => b.createdAt - a.createdAt,
+      price: (a, b) => a.price - b.price,
+      short: (a, b) => bookWords(a) - bookWords(b),
+    }[how];
+    return [...list].sort((a, b) => (by ? by(a, b) : 0) || title(a).localeCompare(title(b)));
+  }
   function catalogResults(section) {
+    const u = S.me();
     const q = ui.q[section].trim().toLowerCase();
     const g = ui.genre[section];
-    if (!q && !g) return '';
-    const books = S.visibleBooks(S.me(), section).filter(
-      (b) => (!g || b.genre === g) && (!q || b.title.toLowerCase().includes(q) || (S.user(b.authorId)?.name || '').toLowerCase().includes(q) || b.genre.toLowerCase().includes(q))
+    const price = ui.price[section];
+    const sort = ui.sort[section];
+    if (!q && !g && price === 'all' && !sort) return '';
+    const age = section === 'kids' ? ageFilter(u) : '';
+    const books = S.visibleBooks(u, section).filter(
+      (b) =>
+        (!age || b.ageBand === age) &&
+        (!g || b.genre === g) &&
+        (price === 'all' || (price === 'free' ? b.price === 0 : b.price < Number(price))) &&
+        (!q || b.title.toLowerCase().includes(q) || (S.user(b.authorId)?.name || '').toLowerCase().includes(q) || b.genre.toLowerCase().includes(q))
     );
-    return `<section><h2>${plural(books.length, 'result')}</h2>${grid(books, 'No books match. Try another search.')}</section>`;
+    return `<section><div class="section-head"><h2>${plural(books.length, 'result')}</h2><button class="btn ghost small" data-action="clear-filters" data-section="${section}">Clear filters</button></div>${grid(sortBooks(books, sort), 'No books match. Try another search or clear the filters.')}</section>`;
   }
   function recCard(r, b) {
     const from = S.user(r.from);
@@ -272,7 +356,9 @@
     const price = S.priceOf(kind, id);
     if (S.isChild(u)) {
       const pending = S.requestsBy(u.id).some((r) => r.kind === kind && r.targetId === id && r.status === 'pending');
-      return pending ? `<span class="pill wait">Asked a grown-up</span>` : `<button class="btn ${kind === 'book' ? '' : 'small'}" data-action="buy" data-kind="${kind}" data-id="${id}">Ask a grown-up · ${money(price)}</button>`;
+      if (pending) return `<span class="pill wait">Asked a grown-up</span>`;
+      const pocket = price > 0 && S.allowanceLeft(u.id) >= price;
+      return `<button class="btn ${kind === 'book' ? '' : 'small'}" data-action="buy" data-kind="${kind}" data-id="${id}">${pocket ? 'Buy with pocket money' : 'Ask a grown-up'} · ${money(price)}</button>`;
     }
     return `<button class="btn ${kind === 'book' ? '' : 'small'}" data-action="buy" data-kind="${kind}" data-id="${id}">${label} · ${money(price)}</button>`;
   }
@@ -282,32 +368,48 @@
     if (!b) return notFound();
     if (!S.canSeeBook(u, b)) return S.isChild(u) ? blocked('This book is for grown-ups.') : notFound();
     const author = S.user(b.authorId);
-    const chapters = S.chaptersOf(b.id);
+    const isAuthor = b.authorId === u.id;
+    const chapters = S.chaptersFor(u, b.id);
+    const upcoming = isAuthor ? [] : S.upcomingChapters(b.id);
     const r = S.avgRating('book', b.id);
     const ownsAll = S.ownsBook(u.id, b.id);
     const shelf = S.shelfOf(u.id, b.id);
     const sumChapters = chapters.reduce((n, c) => n + c.price, 0);
     const onIt = friendsOnBook(u, b);
-    const isAuthor = b.authorId === u.id;
-    const kidsForGift = !S.isChild(u) && b.section === 'kids' ? S.childrenOf(u.id) : [];
+    const progress = S.lib(u.id).progress[b.id];
+    const pIndex = progress ? chapters.findIndex((c) => c.id === progress.chapterId) : -1;
+    const wished = S.lib(u.id).wishlist.includes(b.id);
+    const canGift = b.price > 0 && !isAuthor && S.giftTargets(u, b.id).some((t) => !S.ownsBook(t.id, b.id));
+    const followingBook = S.follows(u.id, 'book', b.id);
+    const followingAuthor = S.follows(u.id, 'author', b.authorId);
+    const reviewNote =
+      b.section === 'kids' && (isAuthor || S.isAdmin(u)) && b.review && b.review !== 'approved'
+        ? `<p class="note">${b.review === 'pending' ? "Waiting for the Bookpile team. Children's books go live once they have been checked." : `The Bookpile team asked for changes: ${esc(b.reviewNote)}`}</p>`
+        : '';
 
     return `<article class="book-page">
       <div class="book-head">
         ${cover(b, 'lg')}
         <div class="book-info">
-          <p class="eyebrow">${esc(b.genre)}${b.section === 'kids' ? " · Children's" : ''}${!b.published ? ' · <span class="pill">Draft</span>' : ''}</p>
+          <p class="eyebrow">${esc(b.genre)}${b.section === 'kids' ? ` · Children's${b.ageBand ? ` · ${esc(S.AGE_BANDS[b.ageBand])}` : ''}` : ''}${b.ongoing ? ' · Ongoing series' : ''}${!b.published ? ' · <span class="pill">Draft</span>' : ''}</p>
           <h1>${esc(b.title)}</h1>
-          <p class="by">by ${personLink(u, author, false)}</p>
+          <p class="by">by ${personLink(u, author, false)}${!isAuthor ? ` <button class="link-btn" data-action="follow" data-kind="author" data-id="${author.id}" aria-pressed="${followingAuthor}">${followingAuthor ? 'Following' : 'Follow'}</button>` : ''}</p>
+          ${reviewNote}
           <p>${stars(r.avg, r.count)}</p>
           <p class="blurb">${esc(b.blurb)}</p>
-          <p class="muted">${plural(chapters.length, 'chapter')} · ${words(chapters.map((c) => c.content).join(' ')).toLocaleString()} words</p>
+          <p class="muted">${plural(chapters.length, 'chapter')}${upcoming.length ? ` out, ${upcoming.length} more coming` : ''} · ${words(chapters.map((c) => c.content).join(' ')).toLocaleString()} words</p>
+          ${pIndex >= 0 && !isAuthor ? `<p class="progress-line"><span>You're on chapter ${pIndex + 1} of ${chapters.length}</span><span class="progress"><i style="width:${Math.round(((pIndex + 1) / chapters.length) * 100)}%"></i></span><a class="btn small" href="#/read/${progress.chapterId}">Continue reading</a></p>` : ''}
           <div class="actions">
             ${ownsAll ? `<span class="pill ok">${b.price === 0 ? 'Free' : isAuthor ? 'Your book' : 'In your library'}</span>${downloadButtons('book', b.id)}` : `${buyButton('book', b.id, 'Buy full book')}${sumChapters > b.price ? `<span class="muted small">Chapters separately: ${money(sumChapters)}</span>` : ''}`}
           </div>
-          ${kidsForGift.length ? `<div class="actions">${kidsForGift.map((c) => (S.ownsBook(c.id, b.id) ? `<span class="pill ok">${esc(c.name)} has this</span>` : `<button class="btn ghost small" data-action="gift" data-child="${c.id}" data-kind="book" data-id="${b.id}">Buy for ${esc(c.name)} · ${money(b.price)}</button>`)).join('')}</div>` : ''}
           <div class="shelf-row" role="group" aria-label="Your shelves">
             ${S.SHELVES.map((k) => `<button class="chip ${shelf === k ? 'on' : ''}" data-action="shelf" data-book="${b.id}" data-shelf="${shelf === k ? '' : k}" aria-pressed="${shelf === k}">${SHELF_LABEL[k]}</button>`).join('')}
+          </div>
+          <div class="shelf-row">
             <button class="chip" data-action="recommend" data-kind="book" data-id="${b.id}">Recommend</button>
+            ${!ownsAll && !isAuthor ? `<button class="chip ${wished ? 'on' : ''}" data-action="wish" data-id="${b.id}" aria-pressed="${wished}">${wished ? 'On your wishlist' : 'Add to wishlist'}</button>` : ''}
+            ${canGift ? `<button class="chip" data-action="gift" data-id="${b.id}">Give as a gift</button>` : ''}
+            ${b.ongoing && !isAuthor ? `<button class="chip ${followingBook ? 'on' : ''}" data-action="follow" data-kind="book" data-id="${b.id}" aria-pressed="${followingBook}">${followingBook ? 'Following new chapters' : 'Follow new chapters'}</button>` : ''}
           </div>
           <p>${rateInput('book', b.id, 'Rate this book')}</p>
           ${onIt.length ? `<p class="friends-on">${onIt.map(({ f, sh }) => `${avatar(f, 'sm')} <b>${esc(f.name.split(' ')[0])}</b> ${sh === 'reading' ? 'is reading it' : sh === 'pile' ? 'has it in their pile' : 'finished it'}`).join(' · ')}</p>` : ''}
@@ -321,11 +423,12 @@
             .map((c, i) => {
               const cr = S.avgRating('chapter', c.id);
               const has = S.ownsChapter(u.id, c.id);
-              return `<li class="chapter">
+              const here = progress?.chapterId === c.id;
+              return `<li class="chapter${here ? ' here' : ''}">
                 <div class="ch-main">
                   <span class="ch-num">${i + 1}</span>
-                  <div><a href="#/read/${c.id}" class="ch-title">${esc(c.title)}</a>
-                  <div class="muted small">${words(c.content)} words · ${c.price === 0 ? 'Free' : money(c.price)} ${stars(cr.avg, cr.count)}</div></div>
+                  <div><a href="#/read/${c.id}" class="ch-title">${esc(c.title)}</a>${here ? ' <span class="pill tiny ok">You are here</span>' : ''}${!S.released(c) ? ` <span class="pill tiny wait">Out ${dateStr(c.releaseAt)}</span>` : ''}
+                  <div class="muted small">${words(c.content)} words · ${c.price === 0 ? 'Free' : money(c.price)} ${cr.count ? stars(cr.avg, cr.count) : ''}</div></div>
                 </div>
                 <div class="ch-actions">
                   ${has ? `<a class="btn small ghost" href="#/read/${c.id}">Read</a>${downloadButtons('chapter', c.id)}` : `<a class="btn small ghost" href="#/read/${c.id}">Preview</a>${buyButton('chapter', c.id, 'Buy chapter')}`}
@@ -335,10 +438,39 @@
               </li>`;
             })
             .join('')}
+          ${upcoming
+            .map(
+              (c, j) => `<li class="chapter upcoming">
+                <div class="ch-main"><span class="ch-num">${chapters.length + j + 1}</span><div><span class="ch-title">${esc(c.title)}</span><div class="muted small">Out ${new Date(c.releaseAt).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</div></div></div>
+                <div class="ch-actions">${followingBook ? '<span class="pill">We will tell you when it is out</span>' : `<button class="btn small ghost" data-action="follow" data-kind="book" data-id="${b.id}">Tell me when it is out</button>`}</div>
+              </li>`
+            )
+            .join('')}
         </ol>
       </section>
-      <section><h2>More by ${esc(author.name)}</h2>${grid(S.booksBy(author.id).filter((x) => x.id !== b.id && x.published && S.canSeeBook(u, x)).slice(0, 6), 'No other books yet.')}</section>
+      ${reviewsSection(u, b)}
+      <section><h2>More by ${esc(author.name)}</h2>${grid(S.booksBy(author.id).filter((x) => x.id !== b.id && x.published && S.approved(x) && S.canSeeBook(u, x)).slice(0, 6), 'No other books yet.')}</section>
     </article>`;
+  }
+
+  function reviewsSection(u, b) {
+    const list = S.reviewsFor(u, b.id);
+    const mine = list.find((r) => r.userId === u.id);
+    const others = list.filter((r) => r.userId !== u.id);
+    const child = S.isChild(u);
+    let form = '';
+    if (b.authorId !== u.id) {
+      form = child
+        ? `<form class="review-form panel soft" data-form="review" data-book="${b.id}"><p><b>${mine ? 'Change how you felt' : 'How did this book make you feel?'}</b></p><div class="chips">${Object.entries(S.REACTIONS).map(([k, l]) => `<button class="chip ${mine?.reaction === k ? 'on' : ''}" name="reaction" value="${k}">${esc(l)}</button>`).join('')}</div></form>`
+        : `<form class="form review-form" data-form="review" data-book="${b.id}"><label>${mine ? 'Your review' : 'Write a review'}<textarea name="text" rows="3" maxlength="1500" placeholder="What did you think? Please avoid spoilers.">${esc(mine?.text || '')}</textarea></label><div class="actions"><button class="btn small">${mine ? 'Update review' : 'Post review'}</button>${mine ? `<button type="button" class="btn small ghost" data-action="delete-review" data-id="${b.id}">Delete review</button>` : ''}</div></form>`;
+    }
+    const item = (r) => {
+      const who = S.user(r.userId);
+      const n = S.myRating(r.userId, 'book', b.id);
+      return `<li class="review">${avatar(who, 'sm')}<div><p class="review-head">${personLink(u, who, false)}${r.userId === u.id ? ' <span class="pill tiny">You</span>' : r.close ? ' <span class="pill tiny ok">Friend</span>' : ''}${n ? ` <span class="stars">${'★'.repeat(n)}</span>` : ''} <span class="muted small">${ago(r.at)}</span></p>${r.reaction ? `<p class="reaction">${esc(S.REACTIONS[r.reaction])}</p>` : `<p>${esc(r.text)}</p>`}</div></li>`;
+    };
+    const shown = [...(mine ? [mine] : []), ...others];
+    return `<section><h2>Reviews</h2>${form}${shown.length ? `<ul class="reviews">${shown.map(item).join('')}</ul>` : empty(child ? 'Nobody has said how they felt yet.' : 'No reviews yet. Be the first.')}</section>`;
   }
 
   // ---------- reader ----------
@@ -347,19 +479,35 @@
     if (!c) return notFound();
     const b = S.book(c.bookId);
     if (!S.canSeeBook(u, b)) return S.isChild(u) ? blocked('This book is for grown-ups.') : notFound();
-    const ids = b.chapterIds;
+    if (!S.released(c) && b.authorId !== u.id)
+      return `<article class="reader"><p class="eyebrow"><a href="#/book/${b.id}">${esc(b.title)}</a></p><h1>${esc(c.title)}</h1>
+        <p class="note">This chapter comes out on ${new Date(c.releaseAt).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}.</p>
+        <p class="actions">${S.follows(u.id, 'book', b.id) ? '<span class="pill">We will tell you when it is out</span>' : `<button class="btn" data-action="follow" data-kind="book" data-id="${b.id}">Tell me when it is out</button>`}<a class="btn ghost" href="#/book/${b.id}">Back to the book</a></p></article>`;
+    const ids = S.chaptersFor(u, b.id).map((x) => x.id);
     const i = ids.indexOf(c.id);
     const prev = ids[i - 1];
     const next = ids[i + 1];
     const has = S.ownsChapter(u.id, c.id);
+    if (has) S.recordRead(c.id);
     const preview = String(c.content).split(/\n\s*\n/)[0];
-    return `<article class="reader">
-      <p class="eyebrow"><a href="#/book/${b.id}">${esc(b.title)}</a> · Chapter ${i + 1} of ${ids.length}</p>
+    const p = readerPrefs;
+    const tools = `<div class="reader-tools" role="group" aria-label="Reading settings">
+        <button class="btn small ghost" data-action="reader" data-set="smaller" aria-label="Smaller text" ${p.size <= 0.85 ? 'disabled' : ''}>A−</button>
+        <button class="btn small ghost" data-action="reader" data-set="bigger" aria-label="Bigger text" ${p.size >= 1.6 ? 'disabled' : ''}>A+</button>
+        <button class="btn small ghost" data-action="reader" data-set="spacing" aria-pressed="${p.spacing === 'wide'}">Wider spacing</button>
+        <button class="btn small ghost" data-action="reader" data-set="font" aria-pressed="${p.font === 'easy'}">Easy-read font</button>
+        <button class="btn small ghost" data-action="reader" data-set="night" aria-pressed="${p.night}">Night mode</button>
+      </div>`;
+    const finished = S.shelfOf(u.id, b.id) === 'finished';
+    return `<article class="reader${p.night ? ' night' : ''}${p.font === 'easy' ? ' easy' : ''}${p.spacing === 'wide' ? ' wide' : ''}" style="--reader-size:${p.size}">
+      <p class="eyebrow"><a href="#/book/${b.id}">${esc(b.title)}</a> · Chapter ${i + 1} of ${ids.length}${S.upcomingChapters(b.id).length ? ' so far' : ''}</p>
       <h1>${esc(c.title)}</h1>
+      ${has ? tools : ''}
       ${
         has
           ? `<div class="prose">${paras(c.content)}</div>
-             <div class="reader-foot">${rateInput('chapter', c.id, 'Rate this chapter')}${downloadButtons('chapter', c.id)}<button class="btn small ghost" data-action="recommend" data-kind="chapter" data-id="${c.id}">Recommend</button></div>`
+             <div class="reader-foot">${rateInput('chapter', c.id, 'Rate this chapter')}${downloadButtons('chapter', c.id)}<button class="btn small ghost" data-action="recommend" data-kind="chapter" data-id="${c.id}">Recommend</button></div>
+             ${!next && !finished ? `<p class="actions finish-line"><button class="btn" data-action="shelf" data-book="${b.id}" data-shelf="finished">I've finished this book</button>${b.ongoing ? '<span class="muted small">More chapters are on the way.</span>' : ''}</p>` : ''}`
           : `<div class="prose preview">${paras(preview)}</div>
              <div class="paywall"><p>${S.isChild(u) ? 'Ask a grown-up to get this chapter.' : 'Keep reading: buy this chapter, or the whole book.'}</p>
              <div class="actions">${buyButton('chapter', c.id, 'Buy chapter')}${!S.ownsBook(u.id, b.id) ? buyButton('book', b.id, 'Buy full book') : ''}</div></div>`
@@ -381,14 +529,16 @@
       (chapterGroups[c.bookId] ||= []).push(c);
     }
     const tab = ui.libTab;
+    const tabs = [...S.SHELVES, 'wishlist'];
     const shelfBooks = l[tab].map(S.book).filter((b) => b && S.canSeeBook(u, b));
     const myReqs = S.isChild(u) ? S.requestsBy(u.id).filter((r) => r.status === 'pending') : [];
 
     return `<h1>${S.isChild(u) ? 'My books' : 'Your library'}</h1>
+      ${continueStrip(u)}
       ${myReqs.length ? `<section class="panel soft"><h2>Waiting for a grown-up</h2><ul class="plain">${myReqs.map((r) => `<li>${esc(r.kind === 'book' ? S.book(r.targetId).title : `${S.chapter(r.targetId).title} (chapter)`)} · asked ${ago(r.at)}</li>`).join('')}</ul></section>` : ''}
       <section>
-        <div class="tabs" role="tablist">${S.SHELVES.map((k) => `<button role="tab" class="tab ${tab === k ? 'on' : ''}" aria-selected="${tab === k}" data-action="lib-tab" data-tab="${k}">${SHELF_LABEL[k]} <span class="count">${l[k].length}</span></button>`).join('')}</div>
-        ${shelfBooks.length ? `<div class="grid">${shelfBooks.map((b) => bookCard(b)).join('')}</div>` : empty(tab === 'pile' ? 'Your book pile is empty. Add books you want to read next from any book page.' : 'Nothing on this shelf yet.')}
+        <div class="tabs" role="tablist">${tabs.map((k) => `<button role="tab" class="tab ${tab === k ? 'on' : ''}" aria-selected="${tab === k}" data-action="lib-tab" data-tab="${k}">${SHELF_LABEL[k]} <span class="count">${l[k].length}</span></button>`).join('')}</div>
+        ${shelfBooks.length ? `<div class="grid">${shelfBooks.map((b) => bookCard(b)).join('')}</div>` : empty({ pile: 'Your book pile is empty. Add books you want to read next from any book page.', wishlist: 'Your wishlist is empty. Add books you would like as a gift. Your friends can see it.' }[tab] || 'Nothing on this shelf yet.')}
       </section>
       <section><h2>Books you own</h2>
         ${ownedBooks.length ? `<ul class="owned">${ownedBooks.map((b) => `<li>${cover(b, 'xs')}<div><a href="#/book/${b.id}"><b>${esc(b.title)}</b></a><div class="muted small">${esc(S.user(b.authorId).name)} · ${plural(b.chapterIds.length, 'chapter')}</div></div>${downloadButtons('book', b.id)}</li>`).join('')}</ul>` : empty('You have not bought any full books yet.')}
@@ -439,7 +589,7 @@
           <h1>${esc(t.name)}</h1>
           <p class="muted">@${esc(t.handle)}${S.isChild(t) ? ' · Young reader' : ''}${t.isAuthor ? ' · Author' : ''} · joined ${new Date(t.joined).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}</p>
           <p>${esc(t.bio) || '<span class="muted">No bio yet.</span>'}</p>
-          <p class="stats"><span><b>${l.reading.length}</b> reading</span><span><b>${l.pile.length}</b> in pile</span><span><b>${l.finished.length}</b> finished</span><span><b>${friends.length}</b> friends</span><span><b>${ratings.length}</b> ratings</span></p>
+          <p class="stats">${S.streakOf(t.id) ? `<span class="streak"><b>${S.streakOf(t.id)}</b>-day reading streak</span>` : ''}<span><b>${l.reading.length}</b> reading</span><span><b>${l.pile.length}</b> in pile</span><span><b>${l.finished.length}</b> finished</span><span><b>${friends.length}</b> friends</span><span><b>${ratings.length}</b> ratings</span></p>
           <div class="actions">${own ? `<button class="btn ghost small" data-action="edit-profile">Edit profile</button>` : rel}</div>
         </div>
       </section>
@@ -448,17 +598,26 @@
           <section><h2>Reading now</h2>${shelfStrip(u, l.reading, 'Not reading anything right now.')}</section>
           <section><h2>Book pile</h2>${shelfStrip(u, l.pile, 'The pile is empty.')}</section>
           <section><h2>Finished</h2>${shelfStrip(u, l.finished, 'Nothing finished yet.')}</section>
+          ${(own || st === 'friends' || parent?.id === u.id) && l.wishlist.length ? wishlistSection(u, t, l.wishlist, own) : ''}
           ${authored.length ? `<section><h2>Books by ${esc(t.name.split(' ')[0])}</h2>${grid(authored)}</section>` : ''}
           <section><h2>Ratings</h2>${ratings.length ? `<ul class="ratings">${ratings.map((x) => `<li><span class="stars">${'★'.repeat(x.n)}<span class="off">${'★'.repeat(5 - x.n)}</span></span> <a href="${x.kind === 'book' ? `#/book/${x.b.id}` : `#/read/${x.id}`}">${esc(x.kind === 'book' ? x.b.title : `${S.chapter(x.id).title}`)}</a>${x.kind === 'chapter' ? ` <span class="muted small">chapter of ${esc(x.b.title)}</span>` : ''}</li>`).join('')}</ul>` : empty('No ratings yet.')}</section>
         </div>
         <aside>
           ${badgePanel(t, own)}
-          ${kids.length ? `<section class="panel soft"><h2>Your children</h2><ul class="people">${kids.map((c) => `<li>${personLink(u, c)}<span class="muted small">${S.lib(c.id).reading.length} reading</span></li>`).join('')}</ul><p class="muted small">Approve their book requests in your <a href="#/inbox">inbox</a>.</p></section>` : ''}
+          ${kids.length ? `<section class="panel soft"><h2>Your children</h2><ul class="people">${kids.map((c) => `<li>${personLink(u, c)}<span class="muted small">${S.lib(c.id).reading.length} reading</span></li>`).join('')}</ul><p class="actions"><a class="btn small" href="#/family">Family settings and reading summary</a></p></section>` : ''}
           <section class="panel"><h2>Friends</h2>${friends.length ? `<ul class="people">${friends.map((f) => `<li>${personLink(u, f)}</li>`).join('')}</ul>` : empty('No friends yet.')}</section>
           ${groups.length ? `<section class="panel"><h2>${own ? 'Groups' : 'Groups you share'}</h2><ul class="plain">${groups.map((g) => `<li><a href="#/group/${g.id}">${esc(g.name)}</a> <span class="muted small">${plural(g.members.length, 'member')}</span></li>`).join('')}</ul></section>` : ''}
           ${own ? `<section class="panel"><h2>Share your profile</h2><p class="muted small">Friends can find you as <b>@${esc(t.handle)}</b>.</p></section>` : ''}
         </aside>
       </div>`;
+  }
+
+  function wishlistSection(u, t, ids, own) {
+    const books = ids.map(S.book).filter((b) => b && S.canSeeBook(u, b));
+    if (!books.length) return '';
+    return `<section><h2>Wishlist</h2>${own ? '<p class="muted small">Friends can see this and give you books from it.</p>' : ''}<div class="wish-list">${books
+      .map((b) => `<div class="wish"><a href="#/book/${b.id}" title="${esc(b.title)}">${cover(b, 'sm')}</a>${!own && S.giftTargets(u, b.id).some((x) => x.id === t.id) && !S.ownsBook(t.id, b.id) ? `<button class="btn small ghost" data-action="gift" data-id="${b.id}" data-to="${t.id}">Give</button>` : ''}</div>`)
+      .join('')}</div></section>`;
   }
 
   function badgePanel(t, own) {
@@ -492,6 +651,10 @@
       const b = S.bookOfTarget(a.kind, a.id);
       if (!b || !S.canSeeBook(viewer, b)) return '';
       what = `rated ${a.kind === 'chapter' ? `the chapter <a href="#/read/${a.id}">${esc(S.chapter(a.id).title)}</a> in` : ''} <a href="#/book/${b.id}">${esc(b.title)}</a> ${'★'.repeat(a.n)}`;
+    } else if (a.type === 'reviewed') {
+      const b = S.book(a.bookId);
+      if (!b || !S.canSeeBook(viewer, b)) return '';
+      what = `reviewed <a href="#/book/${b.id}">${esc(b.title)}</a>`;
     } else if (a.type === 'published') {
       const b = S.book(a.bookId);
       if (!b || !b.published || !S.canSeeBook(viewer, b)) return '';
@@ -510,6 +673,7 @@
 
     return `<h1>Friends</h1>
       ${S.isChild(u) ? `<p class="note">You can make friends with other young readers. Grown-ups can't add you.</p>` : ''}
+      ${S.isChild(u) && S.pendingFriendshipsOf(u.id).length ? `<section class="panel soft"><h2>Waiting for a grown-up</h2><ul class="people">${S.pendingFriendshipsOf(u.id).map((f) => { const o = S.user(f.a === u.id ? f.b : f.a); return `<li>${personLink(u, o)}<span class="pill wait">Waiting for a grown-up to say yes</span></li>`; }).join('')}</ul></section>` : ''}
       ${incoming.length ? `<section class="panel soft"><h2>Friend requests</h2><ul class="people">${incoming.map((p) => `<li>${personLink(u, p)}<span><button class="btn small" data-action="accept" data-id="${p.id}">Accept</button> <button class="btn ghost small" data-action="decline" data-id="${p.id}">Decline</button></span></li>`).join('')}</ul></section>` : ''}
       <section><h2>What your friends are reading</h2>
         ${fr.length ? `<div class="friend-grid">${fr.map((f) => friendCard(u, f)).join('')}</div>` : empty('Add some friends to see what they are reading and what is in their book pile.')}
@@ -559,12 +723,61 @@
       <div class="section-head"><span class="group-title">${groupPic(g, 'lg')}<h1>${esc(g.name)}</h1></span>
         <span class="actions">${owner ? `<button class="btn ghost small" data-action="group-picture" data-id="${g.id}">Change picture</button><button class="btn ghost small" data-action="rename-group" data-id="${g.id}">Rename</button><button class="btn ghost small danger" data-action="delete-group" data-id="${g.id}">Delete group</button>` : `<button class="btn ghost small" data-action="leave-group" data-id="${g.id}">Leave group</button>`}</span></div>
       <p class="muted">${plural(members.length, 'member')} · started by ${esc(S.user(g.ownerId)?.name || '')}</p>
+      ${planSection(g, u)}
       ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${piled.map(([bid, n]) => bookCard(S.book(bid), `<span class="pill">${n} in pile</span>`)).join('')}</div></section>` : ''}
       <section><h2>Members' reading and book piles</h2><div class="friend-grid">${members
         .map((m) => friendCard(u, m).replace('</header>', `${owner && m.id !== u.id ? `<button class="btn ghost small" data-action="remove-member" data-group="${g.id}" data-id="${m.id}">Remove</button>` : ''}</header>`))
         .join('')}</div></section>
       ${owner ? `<section class="panel"><h2>Add friends to the group</h2>${addable.length ? `<ul class="people">${addable.map((f) => `<li>${personLink(u, f)}<button class="btn small" data-action="add-member" data-group="${g.id}" data-id="${f.id}">Add</button></li>`).join('')}</ul>` : empty('All your friends are already in this group.')}</section>` : ''}
       <section><h2>Group activity</h2>${feed.length ? `<ul class="feed">${feed.join('')}</ul>` : empty('No activity yet.')}</section>`;
+  }
+
+  function planSection(g, u) {
+    const owner = g.ownerId === u.id;
+    if (!g.plan || !S.book(g.plan.bookId))
+      return owner
+        ? `<section class="panel soft"><h2>Reading plan</h2><p>Pick a book for the group and a date for each chapter. Everyone can see where the others are, and each chapter gets its own discussion.</p><button class="btn small" data-action="plan" data-id="${g.id}">Set a reading plan</button></section>`
+        : '';
+    const b = S.book(g.plan.bookId);
+    const sched = g.plan.schedule.filter((x) => S.chapter(x.chapterId));
+    const prog = S.planProgress(g.id);
+    const mine = prog.find((p) => p.user.id === u.id)?.upTo || 0;
+    const child = S.isChild(u);
+    const t = Date.now();
+    let current = sched.findIndex((x) => x.due >= t);
+    if (current < 0) current = sched.length - 1;
+    const expected = sched.filter((x) => x.due < t).length;
+    const schedule = `<ol class="plan">${sched.map((x, i) => `<li class="${i === current ? 'now' : ''}${x.due < t ? ' past' : ''}"><span class="ch-num">${i + 1}</span><div><b>${esc(S.chapter(x.chapterId).title)}</b><small>Read by ${dateStr(x.due)}, ${dueStr(x.due)}</small></div></li>`).join('')}</ol>`;
+    const people = `<ul class="plan-people">${prog
+      .map((p) => {
+        const state = p.upTo >= sched.length ? ['Finished', 'ok'] : p.upTo >= expected ? ['On track', 'ok'] : ['Catching up', 'wait'];
+        return `<li>${avatar(p.user, 'sm')}<span class="pp-name">${esc(p.user.name.split(' ')[0])}</span><span class="progress" role="img" aria-label="Read ${p.upTo} of ${sched.length} chapters"><i style="width:${Math.round((p.upTo / sched.length) * 100)}%"></i></span><span class="pill tiny ${state[1]}">${state[0]}</span></li>`;
+      })
+      .join('')}</ul>`;
+    const postItem = (p) => {
+      const who = S.user(p.userId);
+      return `<li>${avatar(who, 'sm')}<div><p class="review-head"><b>${esc(who.name.split(' ')[0])}</b> <span class="muted small">${ago(p.at)}</span></p>${p.reaction ? `<p class="reaction">${esc(S.REACTIONS[p.reaction])}</p>` : `<p>${esc(p.text)}</p>`}</div></li>`;
+    };
+    const postForm = (x) =>
+      child
+        ? `<form class="post-form" data-form="post" data-group="${g.id}" data-chapter="${x.chapterId}"><p class="muted small">Tell the group how this chapter felt:</p><div class="chips">${Object.entries(S.REACTIONS).map(([k, l]) => `<button class="chip" name="reaction" value="${k}">${esc(l)}</button>`).join('')}</div></form>`
+        : `<form class="form post-form" data-form="post" data-group="${g.id}" data-chapter="${x.chapterId}"><label><span class="sr">Your comment</span><textarea name="text" rows="2" maxlength="1000" placeholder="Share a thought about this chapter"></textarea></label><div class="actions"><button class="btn small">Post</button></div></form>`;
+    const discussion = sched
+      .map((x, i) => {
+        const posts = (g.posts || []).filter((p) => p.chapterId === x.chapterId);
+        const locked = i + 1 > mine;
+        return `<details class="discussion" ${i === Math.max(0, Math.min(mine, sched.length) - 1) ? 'open' : ''}><summary><span>Chapter ${i + 1}: ${esc(S.chapter(x.chapterId).title)}</span><span class="muted small">${plural(posts.length, 'post')}${locked ? ' · hidden until you read it' : ''}</span></summary>
+          ${locked ? `<p class="muted small">To avoid spoilers, posts about this chapter appear once you have read it. <a href="#/read/${x.chapterId}">Read chapter ${i + 1}</a></p>` : `${posts.length ? `<ul class="posts">${posts.map(postItem).join('')}</ul>` : `<p class="muted small">No posts yet.</p>`}${postForm(x)}`}
+        </details>`;
+      })
+      .join('');
+    return `<section class="panel plan-panel">
+      <div class="section-head"><h2>Reading plan</h2>${owner ? `<span class="actions"><button class="btn ghost small" data-action="plan" data-id="${g.id}">Change plan</button><button class="btn ghost small" data-action="clear-plan" data-id="${g.id}">Remove plan</button></span>` : ''}</div>
+      <div class="plan-book"><a href="#/book/${b.id}">${cover(b, 'sm')}</a><div><h3><a href="#/book/${b.id}">${esc(b.title)}</a></h3><p class="muted small">by ${esc(S.user(b.authorId).name)} · ${plural(sched.length, 'chapter')}</p>
+        ${mine < sched.length ? `<a class="btn small" href="#/read/${sched[mine].chapterId}">${mine ? `Read chapter ${mine + 1}` : 'Start reading'}</a>` : '<span class="pill ok">You have finished</span>'}</div></div>
+      <div class="plan-grid"><div><h4>Schedule</h4>${schedule}</div><div><h4>Where everyone is</h4>${people}</div></div>
+      <h4>Discussion</h4>${discussion}
+    </section>`;
   }
 
   // ---------- inbox ----------
@@ -584,13 +797,98 @@
         ${r.note ? `<q>${esc(r.note)}</q>` : ''}<p class="muted small">${ago(r.at)}</p></div>
         ${dir === 'in' && !r.read ? `<button class="btn ghost small" data-action="mark-read" data-rec="${r.id}">Mark read</button>` : ''}</li>`;
     };
+    const notes = S.notificationsFor(u.id).map((n) => notificationItem(u, n)).filter(Boolean);
+    const unreadNotes = S.notificationsFor(u.id).some((n) => !n.read);
+    const fas = S.friendApprovalsFor(u.id);
     return `<h1>Inbox</h1>
+      ${notes.length ? `<section><div class="section-head"><h2>Updates</h2>${unreadNotes ? '<button class="btn ghost small" data-action="notifs-read">Mark all as read</button>' : ''}</div><ul class="recs">${notes.join('')}</ul></section>` : ''}
+      ${fas.length ? `<section class="panel soft"><h2>Friendship requests for your children</h2><ul class="requests">${fas
+        .map((f) => {
+          const pair = [S.user(f.a), S.user(f.b)];
+          const mineC = pair.find((c) => c.parentId === u.id) || pair[0];
+          const other = pair.find((c) => c !== mineC) || pair[1];
+          return `<li>${avatar(mineC, 'sm')}<div><b>${esc(mineC.name)}</b> and <b>${esc(other.name)}</b> would like to be friends.<div class="muted small">${esc(other.name)} is ${esc(S.user(other.parentId)?.name || 'another family')}'s child · ${ago(f.at)}</div></div><span class="actions"><button class="btn small" data-action="friend-ok" data-id="${f.id}">Allow</button><button class="btn ghost small" data-action="friend-no" data-id="${f.id}">Not now</button></span></li>`;
+        })
+        .join('')}</ul></section>` : ''}
       ${!S.isChild(u) && reqs.length ? `<section class="panel soft"><h2>Requests from your children</h2>
         ${pending.length ? `<ul class="requests">${pending.map((r) => `<li>${avatar(S.user(r.childId), 'sm')}<div><b>${esc(S.user(r.childId).name)}</b> would like <a href="${r.kind === 'book' ? `#/book/${r.targetId}` : `#/read/${r.targetId}`}">${esc(itemName(r.kind, r.targetId))}</a> · ${money(S.priceOf(r.kind, r.targetId))}<div class="muted small">${ago(r.at)}</div></div><span class="actions"><button class="btn small" data-action="approve" data-req="${r.id}">Buy it for them</button><button class="btn ghost small" data-action="deny" data-req="${r.id}">Not now</button></span></li>`).join('')}</ul>` : empty('No requests waiting.')}
         ${reqs.length > pending.length ? `<details><summary>Earlier requests</summary><ul class="plain">${reqs.filter((r) => r.status !== 'pending').map((r) => `<li>${esc(S.user(r.childId).name)}: ${esc(itemName(r.kind, r.targetId))} · ${r.status}</li>`).join('')}</ul></details>` : ''}
       </section>` : ''}
       <section><h2>Recommended to you</h2>${recs.length ? `<ul class="recs">${recs.map((r) => recItem(r, 'in')).join('')}</ul>` : empty('When friends recommend a book or chapter, it shows up here.')}</section>
       <section><h2>You recommended</h2>${sent.length ? `<ul class="recs">${sent.map((r) => recItem(r, 'out')).join('')}</ul>` : empty('Recommend a book or chapter from its page.')}</section>`;
+  }
+
+  function notificationItem(u, n) {
+    const b = S.book(n.bookId);
+    if (!b) return '';
+    let text;
+    if (n.type === 'chapter') text = `New chapter of <a href="#/book/${b.id}"><b>${esc(b.title)}</b></a>: <a href="#/read/${n.chapterId}">${esc(S.chapter(n.chapterId)?.title || '')}</a>`;
+    else if (n.type === 'gift') text = `${personLink(u, S.user(n.from), false)} gave you <a href="#/book/${b.id}"><b>${esc(b.title)}</b></a>${n.note ? `<q>${esc(n.note)}</q>` : ''}`;
+    else if (n.type === 'review-approved') text = `<a href="#/book/${b.id}"><b>${esc(b.title)}</b></a> was approved and is now in the children's section.`;
+    else if (n.type === 'review-changes') text = `The Bookpile team asked for changes to <a href="#/author/book/${b.id}"><b>${esc(b.title)}</b></a>${n.note ? `<q>${esc(n.note)}</q>` : ''}`;
+    else return '';
+    return `<li class="${n.read ? '' : 'unread'}">${cover(b, 'xs')}<div><p>${text}</p><p class="muted small">${ago(n.at)}</p></div></li>`;
+  }
+
+  // ---------- family (for parents) ----------
+  function familyPage() {
+    const u = S.me();
+    if (S.isChild(u)) return blocked();
+    const kids = S.childrenOf(u.id);
+    if (!kids.length) return `<h1>Family</h1>${empty('Create a young reader account from <b>Switch</b>, then manage it here.')}`;
+    return `<h1>Family</h1><p class="muted">Settings and a reading summary for each of your children.</p>
+      <div class="family">${kids
+        .map((c) => {
+          const w = S.weekSummary(c.id);
+          const left = S.allowanceLeft(c.id);
+          const reqs = S.requestsFor(u.id).filter((r) => r.childId === c.id && r.status === 'pending').length;
+          const fas = S.friendApprovalsFor(u.id).filter((f) => f.a === c.id || f.b === c.id).length;
+          const waiting = [reqs ? plural(reqs, 'book request') : '', fas ? plural(fas, 'friendship request') : ''].filter(Boolean).join(' and ');
+          return `<article class="panel family-card">
+            <header class="family-head">${avatar(c)}<div><h2><a href="#/profile/${c.id}">${esc(c.name)}</a></h2><p class="muted small">${c.ageBand ? esc(S.AGE_BANDS[c.ageBand]) : 'Any age'}</p></div></header>
+            <h3>The last 7 days</h3>
+            <div class="kpis small">
+              <div><span>Chapters read</span><b>${w.chapters}</b></div>
+              <div><span>Days reading</span><b>${w.days}</b><small>of 7</small></div>
+              <div><span>Streak</span><b>${w.streak}</b><small>${w.streak === 1 ? 'day' : 'days'}</small></div>
+              <div><span>Books finished</span><b>${w.finished.length}</b></div>
+            </div>
+            ${w.books.length ? `<div class="mini-shelf">${w.books.map((b) => `<a href="#/book/${b.id}" title="${esc(b.title)}">${cover(b, 'sm')}</a>`).join('')}</div>` : `<p class="muted small">${esc(c.name)} has not read anything this week.</p>`}
+            ${waiting ? `<p class="note">${waiting} waiting in your <a href="#/inbox">inbox</a>.</p>` : ''}
+            <h3>Settings</h3>
+            <form class="form" data-form="child-settings" data-child="${c.id}">
+              <div class="row">
+                <label>Pocket money each month (£)<input type="number" name="allowance" min="0" max="50" step="0.5" value="${(c.allowance || 0).toFixed(2)}"><small>${c.allowance ? `£${left.toFixed(2)} left this month. Books within this are bought straight away; anything more comes to you to approve.` : 'At £0, every book comes to you to approve.'}</small></label>
+                <label>Age band<select name="ageBand"><option value="">Any age</option>${Object.entries(S.AGE_BANDS).map(([k, l]) => `<option value="${k}" ${c.ageBand === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select><small>Sets the shelves ${esc(c.name)} sees first.</small></label>
+              </div>
+              <label class="radio"><input type="checkbox" name="approveFriends" ${c.approveFriends !== false ? 'checked' : ''}> Ask me before ${esc(c.name)} makes a new friend</label>
+              <div class="actions"><button class="btn small">Save settings</button></div>
+            </form>
+          </article>`;
+        })
+        .join('')}</div>`;
+  }
+
+  // ---------- children's book review (Bookpile team) ----------
+  function reviewPage() {
+    const u = S.me();
+    if (!S.isAdmin(u)) return blocked('Only the Bookpile team can review books.');
+    const queue = S.reviewQueue();
+    const done = Object.values(S.state.books).filter((b) => b.section === 'kids' && b.reviewedAt).sort((a, b) => b.reviewedAt - a.reviewedAt).slice(0, 8);
+    return `<h1>Children's book review</h1><p class="muted">Every children's book is checked before it goes live, and again after any change.</p>
+      <section><h2>Waiting (${queue.length})</h2>${queue.length ? queue
+        .map(
+          (b) => `<article class="panel review-item">
+          <div class="plan-book">${cover(b, 'sm')}<div><h3>${esc(b.title)}</h3><p class="muted small">by ${esc(S.user(b.authorId).name)} · ${esc(b.genre)}${b.ageBand ? ` · ${esc(S.AGE_BANDS[b.ageBand])}` : ''} · sent ${ago(b.submittedAt)}</p><p>${esc(b.blurb)}</p></div></div>
+          ${S.chaptersOf(b.id).map((c, i) => `<details class="discussion"><summary><span>Chapter ${i + 1}: ${esc(c.title)}</span><span class="muted small">${words(c.content)} words · ${c.price ? money(c.price) : 'Free'}</span></summary><div class="prose small">${paras(c.content)}</div></details>`).join('')}
+          <form class="form" data-form="review-decision" data-book="${b.id}">
+            <label>Note to the author <small>Needed if you ask for changes</small><textarea name="note" rows="2" maxlength="500"></textarea></label>
+            <div class="actions"><button class="btn small" name="decision" value="approve">Approve</button><button class="btn small ghost" name="decision" value="changes">Ask for changes</button></div>
+          </form>
+        </article>`
+        )
+        .join('') : empty("Nothing waiting. Every children's book has been checked.")}</section>
+      ${done.length ? `<section><h2>Recently checked</h2><ul class="feed">${done.map((b) => `<li><b>${esc(b.title)}</b> · ${b.review === 'approved' ? 'approved' : 'changes asked for'} <span class="muted small">${ago(b.reviewedAt)}</span></li>`).join('')}</ul></section>` : ''}`;
   }
 
   // ---------- author ----------
@@ -620,12 +918,18 @@
           ${mine.map((b) => {
             const sales = S.salesOfBook(b.id);
             const r = S.avgRating('book', b.id);
-            return `<tr><td><a href="#/book/${b.id}"><b>${esc(b.title)}</b></a><div class="muted small">${esc(b.genre)}</div></td><td>${SECTION_LABEL[b.section]}</td><td>${b.published ? '<span class="pill ok">Published</span>' : '<span class="pill">Draft</span>'}</td><td class="num">${money(b.price)}</td><td class="num">${b.chapterIds.length}</td><td class="num">${sales.length}</td><td class="num">£${sales.reduce((n, x) => n + x.amount, 0).toFixed(2)}</td><td>${stars(r.avg, r.count)}</td><td><a class="btn small ghost" href="#/author/book/${b.id}">Edit</a></td></tr>`;
+            return `<tr><td><a href="#/book/${b.id}"><b>${esc(b.title)}</b></a><div class="muted small">${esc(b.genre)}</div></td><td>${SECTION_LABEL[b.section]}</td><td>${statusPill(b)}</td><td class="num">${money(b.price)}</td><td class="num">${b.chapterIds.length}</td><td class="num">${sales.length}</td><td class="num">£${sales.reduce((n, x) => n + x.amount, 0).toFixed(2)}</td><td>${stars(r.avg, r.count)}</td><td><a class="btn small ghost" href="#/author/book/${b.id}">Edit</a></td></tr>`;
           }).join('')}</tbody></table></div>` : empty('You have not created a book yet. <a href="#/author/new">Start one</a>.')}
       </section>
       <section><h2>Recent sales</h2>${recent.length ? `<ul class="feed">${recent.map((x) => `<li><b>${x.kind === 'book' ? esc(x.b.title) : `${esc(S.chapter(x.targetId)?.title)} <span class="muted small">chapter of ${esc(x.b.title)}</span>`}</b> · £${x.amount.toFixed(2)} <span class="muted small">${ago(x.at)}</span></li>`).join('')}</ul>` : empty('No sales yet.')}</section>`;
   }
 
+  function statusPill(b) {
+    if (!b.published) return '<span class="pill">Draft</span>';
+    if (b.section === 'kids' && b.review === 'pending') return '<span class="pill wait">In review</span>';
+    if (b.section === 'kids' && b.review === 'changes') return '<span class="pill wait">Changes asked for</span>';
+    return '<span class="pill ok">Published</span>';
+  }
   const COLORS = ['#24415c', '#1d5c63', '#5a7d2a', '#6b3e26', '#3a2f5c', '#a0392f', '#2b4c8c', '#b5452b', '#d18a1f', '#3f7f6a'];
   function bookFields(b = {}) {
     return `<label>Title<input name="title" required maxlength="120" value="${esc(b.title || '')}"></label>
@@ -638,7 +942,13 @@
         <label class="radio"><input type="radio" name="section" value="adults" ${b.section !== 'kids' ? 'checked' : ''}> Main section</label>
         <label class="radio"><input type="radio" name="section" value="kids" ${b.section === 'kids' ? 'checked' : ''}> Children's section <small>Only children's books are shown to children's accounts.</small></label>
       </fieldset>
-      <fieldset><legend>Cover colour</legend><div class="swatches">${COLORS.map((c, i) => `<label class="swatch" style="--c:${c}"><input type="radio" name="color" value="${c}" ${(b.color || COLORS[0]) === c || (!b.color && i === 0) ? 'checked' : ''}><span class="sr">${c}</span></label>`).join('')}</div></fieldset>`;
+      <div class="row">
+        <label class="radio"><input type="checkbox" name="ongoing" ${b.ongoing ? 'checked' : ''}> Ongoing series <small>New chapters are added over time, and readers can follow it.</small></label>
+        <label>Age band <small>For children's books</small><select name="ageBand"><option value="">Any age</option>${Object.entries(S.AGE_BANDS).map(([k, l]) => `<option value="${k}" ${b.ageBand === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+      </div>
+      <label class="file">Cover image <small>JPEG, PNG or WebP. It is resized to fit. Without one, a coloured cover is drawn.</small><input type="file" name="cover" accept="image/jpeg,image/png,image/webp"></label>
+      ${b.image && String(b.image).startsWith('data:') ? '<label class="radio"><input type="checkbox" name="removeCover"> Remove the uploaded cover</label>' : ''}
+      <fieldset><legend>Cover colour <small>Used when there is no cover image</small></legend><div class="swatches">${COLORS.map((c, i) => `<label class="swatch" style="--c:${c}"><input type="radio" name="color" value="${c}" ${(b.color || COLORS[0]) === c || (!b.color && i === 0) ? 'checked' : ''}><span class="sr">${c}</span></label>`).join('')}</div></fieldset>`;
   }
   function newBookForm() {
     return `<p class="eyebrow"><a href="#/author">Author dashboard</a></p><h1>New book</h1>
@@ -651,12 +961,14 @@
     const sum = chapters.reduce((n, c) => n + c.price, 0);
     return `<p class="eyebrow"><a href="#/author">Author dashboard</a></p>
       <div class="section-head"><h1>${esc(b.title)}</h1>
-        <span class="actions">${b.published ? `<span class="pill ok">Published</span><button class="btn ghost small" data-action="publish" data-id="${b.id}" data-on="">Unpublish</button>` : `<span class="pill">Draft</span><button class="btn small" data-action="publish" data-id="${b.id}" data-on="1">Publish</button>`}<a class="btn ghost small" href="#/book/${b.id}">View page</a></span></div>
+        <span class="actions">${b.published ? `${statusPill(b)}<button class="btn ghost small" data-action="publish" data-id="${b.id}" data-on="">Unpublish</button>` : `<span class="pill">Draft</span><button class="btn small" data-action="publish" data-id="${b.id}" data-on="1">${b.section === 'kids' ? 'Publish and send for review' : 'Publish'}</button>`}<a class="btn ghost small" href="#/book/${b.id}">View page</a></span></div>
+      ${b.section === 'kids' && b.published && b.review === 'pending' ? `<p class="note">The Bookpile team is checking this book. It goes live in the children's section once it's approved, and you'll get a message in your inbox.</p>` : ''}
+      ${b.section === 'kids' && b.review === 'changes' ? `<p class="note">The Bookpile team asked for changes: ${esc(b.reviewNote)} Make the changes, then save, and it goes back for review.</p>` : ''}
       <div class="cols editor">
         <div>
           <section><h2>Chapters</h2>
             ${chapters.length ? `<ol class="chapters edit">${chapters.map((c, i) => `<li class="chapter">
-              <div class="ch-main"><span class="ch-num">${i + 1}</span><div><b>${esc(c.title)}</b><div class="muted small">${words(c.content)} words</div></div></div>
+              <div class="ch-main"><span class="ch-num">${i + 1}</span><div><b>${esc(c.title)}</b>${!S.released(c) ? ` <span class="pill tiny wait">Out ${dateStr(c.releaseAt)}</span>` : ''}<div class="muted small">${words(c.content)} words</div></div></div>
               <div class="ch-actions">
                 <label class="inline-price">£<input type="number" min="0" max="999" step="0.01" value="${c.price.toFixed(2)}" data-change="chapter-price" data-id="${c.id}" aria-label="Price for ${esc(c.title)}"></label>
                 <button class="btn small ghost" data-action="edit-chapter" data-id="${c.id}">Edit</button>
@@ -670,6 +982,7 @@
             <form class="form" data-form="add-chapter" data-book="${b.id}">
               <div class="row"><label>Chapter title<input name="title" maxlength="120" placeholder="Chapter ${chapters.length + 1}"></label>
               <label>Price (£)<input name="price" type="number" min="0" max="999" step="0.01" value="0.99"></label></div>
+              <label>Release date and time <small>Optional. Leave empty to publish it straight away; followers are told when it comes out.</small><input type="datetime-local" name="releaseAt" min="${localInput(Date.now(), true)}"></label>
               <label>Text<textarea name="content" rows="8" placeholder="Paste the chapter here. Leave a blank line between paragraphs."></textarea></label>
               <label class="file">Or upload a file (.txt, .md or .html)<input type="file" name="file" accept=".txt,.md,.markdown,.html,.htm,text/plain,text/markdown,text/html"></label>
               <div class="actions"><button class="btn">Add chapter</button></div>
@@ -688,10 +1001,54 @@
         <aside>
           <form class="panel form" data-form="edit-book" data-book="${b.id}"><h2>Book details</h2>${bookFields(b)}<div class="actions"><button class="btn">Save details</button></div></form>
           <section class="panel"><h2>Preview</h2>${cover(b, 'lg')}</section>
+          ${statsPanel(b)}
+          ${codesPanel(b)}
           <section class="panel"><h2>Sales</h2><p>${plural(S.salesOfBook(b.id).length, 'sale')} · £${S.salesOfBook(b.id).reduce((n, x) => n + x.amount, 0).toFixed(2)}</p>
             <button class="btn ghost small danger" data-action="delete-book" data-id="${b.id}">Delete book</button></section>
         </aside>
       </div>`;
+  }
+
+  function statsPanel(b) {
+    const stats = S.chapterStats(b.id);
+    const max = Math.max(1, ...stats.map((x) => x.readers));
+    return `<section class="panel"><h2>Readers by chapter</h2>${stats.some((x) => x.readers) ? `<p class="muted small">How many people opened each chapter. A big drop shows where readers stop.</p><ul class="bars">${stats.map((x, i) => `<li><span class="bar-label">${i + 1}. ${esc(x.chapter.title)}</span><span class="bar"><i style="width:${Math.round((x.readers / max) * 100)}%"></i></span><b>${x.readers}</b></li>`).join('')}</ul>` : '<p class="muted small">No readers yet.</p>'}</section>`;
+  }
+  function codesPanel(b) {
+    const list = S.codesFor(b.id);
+    return `<section class="panel"><h2>Discount codes</h2>
+      ${list.length ? `<ul class="codes">${list.map((c) => `<li><code>${esc(c.code)}</code><span>${c.percent}% off · used ${plural(c.uses, 'time')}</span><button class="btn small ghost" data-action="code-toggle" data-code="${esc(c.code)}" data-on="${c.active ? '' : '1'}">${c.active ? 'Turn off' : 'Turn on'}</button></li>`).join('')}</ul>` : '<p class="muted small">Share a code to give readers money off this book and its chapters.</p>'}
+      <form class="form" data-form="code" data-book="${b.id}"><div class="row"><label>Code<input name="code" maxlength="16" placeholder="e.g. SPRING20" autocapitalize="characters"></label><label>Discount (%)<input name="percent" type="number" min="5" max="90" step="5" value="20"></label></div><div class="actions"><button class="btn small">Create code</button></div></form>
+    </section>`;
+  }
+  /** Shrink an uploaded cover to at most 480 px wide, as a JPEG data URL. */
+  function readCover(file) {
+    return new Promise((resolve, reject) => {
+      if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return reject(new Error('Covers must be a JPEG, PNG or WebP image.'));
+      if (file.size > 15 * 1024 * 1024) return reject(new Error('That image is over 15 MB.'));
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, 480 / img.width);
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+        URL.revokeObjectURL(img.src);
+        resolve(canvas.toDataURL('image/jpeg', 0.82));
+      };
+      img.onerror = () => reject(new Error('That image could not be read.'));
+      img.src = URL.createObjectURL(file);
+    });
+  }
+  async function bookPatch(fd) {
+    const patch = Object.fromEntries(fd);
+    delete patch.cover;
+    delete patch.removeCover;
+    patch.ongoing = fd.get('ongoing') === 'on';
+    const file = fd.get('cover');
+    if (file && file.size) patch.image = await readCover(file);
+    else if (fd.get('removeCover') === 'on') patch.image = null;
+    return patch;
   }
 
   async function readTextFile(file) {
@@ -728,6 +1085,52 @@
   function closeModal() {
     modalRoot.hidden = true;
     modalRoot.innerHTML = '';
+  }
+  /** Bookpile's own confirmation dialog (the page cannot use the browser's confirm()). */
+  function confirmModal(title, detail, okLabel, onOk) {
+    openModal(
+      `<h2>${esc(title)}</h2>${detail ? `<p>${esc(detail)}</p>` : ''}<form class="form"><div class="actions"><button class="btn danger-fill" autofocus>${esc(okLabel)}</button><button type="button" class="btn ghost" data-action="close-modal">Cancel</button></div></form>`,
+      () => onOk()
+    );
+  }
+  function giftModal(bookId, toId) {
+    const u = S.me();
+    const b = S.book(bookId);
+    const targets = S.giftTargets(u, bookId).filter((t) => !S.ownsBook(t.id, bookId));
+    if (!targets.length) return toast('Everyone you could give this to already has it.');
+    openModal(
+      `<h2>Give this book</h2><div class="buy-summary">${cover(b, 'sm')}<div><b>${esc(b.title)}</b><p class="price">${money(b.price)}</p></div></div>
+      <form class="form"><fieldset><legend>Give it to</legend><ul class="check-list">${targets.map((t, i) => `<li><label class="radio"><input type="radio" name="to" value="${t.id}" ${(toId ? t.id === toId : i === 0) ? 'checked' : ''}> ${avatar(t, 'sm')} ${esc(t.name)}${S.isChild(t) ? ' <small>(your child)</small>' : ''}${S.lib(t.id).wishlist.includes(bookId) ? ' <span class="pill tiny ok">On their wishlist</span>' : ''}</label></li>`).join('')}</ul></fieldset>
+      <label>Message <small>Optional</small><textarea name="note" rows="2" maxlength="300" placeholder="Happy reading!"></textarea></label>
+      <p class="note">Demo checkout: no payment is taken.</p>
+      <div class="actions"><button class="btn">Give for ${money(b.price)}</button><button type="button" class="btn ghost" data-action="close-modal">Cancel</button></div></form>`,
+      (fd) => {
+        S.giftBook(bookId, fd.get('to'), fd.get('note'));
+        toast(`Sent to ${S.user(fd.get('to')).name}`);
+      }
+    );
+  }
+  function planModal(gid) {
+    const g = S.group(gid);
+    const members = g.members.map(S.user);
+    const books = Object.values(S.state.books).filter((b) => b.published && S.approved(b) && members.every((m) => S.canSeeBook(m, b)));
+    const piled = (b) => members.filter((m) => S.lib(m.id).pile.includes(b.id) || S.lib(m.id).reading.includes(b.id)).length;
+    books.sort((a, b) => piled(b) - piled(a) || a.title.localeCompare(b.title));
+    openModal(
+      `<h2>Reading plan</h2><form class="form">
+        <label>Book<select name="book">${books.map((b) => `<option value="${b.id}" ${g.plan?.bookId === b.id ? 'selected' : ''}>${esc(b.title)} (${plural(S.chaptersFor(S.me(), b.id).length, 'chapter')})${piled(b) ? `, in ${piled(b)} members' piles` : ''}</option>`).join('')}</select></label>
+        <div class="row"><label>First chapter due<input type="date" name="start" value="${localInput(Date.now() + 7 * 86400000)}" required></label>
+        <label>Then one chapter every<select name="gap"><option value="3">3 days</option><option value="7" selected>week</option><option value="14">2 weeks</option></select></label></div>
+        <p class="muted small">Members can see the dates, where everyone is, and a discussion for each chapter.</p>
+        <div class="actions"><button class="btn">Save plan</button><button type="button" class="btn ghost" data-action="close-modal">Cancel</button></div></form>`,
+      (fd) => {
+        const start = Date.parse(fd.get('start')) + 20 * 3600000;
+        const gap = Number(fd.get('gap')) * 86400000;
+        const n = S.chaptersFor(S.me(), fd.get('book')).length;
+        S.setPlan(gid, fd.get('book'), Array.from({ length: n }, (_, i) => new Date(start + i * gap).toISOString()));
+        toast('Reading plan saved');
+      }
+    );
   }
 
   function switchUserModal() {
@@ -788,6 +1191,7 @@
     const b = S.bookOfTarget(kind, id);
     if (S.isChild(u)) {
       const res = attempt(() => S.purchase(kind, id));
+      if (res === 'bought') toast(`Bought with your pocket money. £${S.allowanceLeft(u.id).toFixed(2)} left this month.`);
       if (res === 'requested') toast(`We've asked ${S.user(u.parentId)?.name.split(' ')[0] || 'your grown-up'}. You'll get it when they say yes.`);
       else if (res === 'already-requested') toast('You already asked for this one.');
       return;
@@ -798,9 +1202,10 @@
       `<h2>Buy ${kind === 'book' ? 'book' : 'chapter'}</h2>
       <div class="buy-summary">${cover(b, 'sm')}<div><b>${esc(kind === 'book' ? b.title : t.title)}</b>${kind === 'chapter' ? `<div class="muted small">Chapter ${b.chapterIds.indexOf(id) + 1} of ${esc(b.title)}</div>` : `<div class="muted small">${plural(chapters.length, 'chapter')}${ownedChapters ? `, you already own ${ownedChapters}` : ''}</div>`}<p class="price">${money(t.price)}</p></div></div>
       <p class="note">Demo checkout: no payment is taken. After buying you can read it here and download it as an EPUB or plain text.</p>
-      <form class="form"><div class="actions"><button class="btn" autofocus>Buy for ${money(t.price)}</button><button type="button" class="btn ghost" data-action="close-modal">Cancel</button></div></form>`,
-      () => {
-        S.purchase(kind, id);
+      <form class="form"><label>Discount code <small>Optional</small><input name="code" data-input="code" data-kind="${kind}" data-id="${id}" maxlength="16" autocomplete="off" autocapitalize="characters"></label><p class="small" id="code-msg" aria-live="polite"></p>
+      <div class="actions"><button class="btn" id="buy-btn" autofocus>Buy for ${money(t.price)}</button><button type="button" class="btn ghost" data-action="close-modal">Cancel</button></div></form>`,
+      (fd) => {
+        S.purchase(kind, id, String(fd.get('code') || '').trim() || undefined);
         toast(kind === 'book' ? `${b.title} is in your library` : `${t.title} is in your library`);
       }
     );
@@ -837,13 +1242,16 @@
     openModal(
       `<h2>Edit chapter</h2><form class="form"><div class="row"><label>Title<input name="title" maxlength="120" value="${esc(c.title)}"></label>
       <label>Price (£)<input name="price" type="number" min="0" max="999" step="0.01" value="${c.price.toFixed(2)}"></label></div>
+      ${!S.released(c) ? `<label>Release date and time <small>Leave empty to publish it now</small><input type="datetime-local" name="releaseAt" value="${c.releaseAt && !S.released(c) ? localInput(c.releaseAt, true) : ''}"></label>` : ''}
       <label>Text<textarea name="content" rows="14">${esc(c.content)}</textarea></label>
       <label class="file">Replace with a file (.txt, .md or .html)<input type="file" name="file" accept=".txt,.md,.markdown,.html,.htm,text/plain,text/markdown,text/html"></label>
       <div class="actions"><button class="btn">Save chapter</button><button type="button" class="btn ghost" data-action="close-modal">Cancel</button></div></form>`,
       async (fd) => {
         const file = fd.get('file');
         const content = file && file.size ? await readTextFile(file) : fd.get('content');
-        S.updateChapter(id, { title: fd.get('title'), price: fd.get('price'), content });
+        const patch = { title: fd.get('title'), price: fd.get('price'), content };
+        if (fd.has('releaseAt')) patch.releaseAt = fd.get('releaseAt') || null;
+        S.updateChapter(id, patch);
         toast('Chapter saved');
       }
     );
@@ -881,14 +1289,12 @@
       location.hash = '#/';
       toast(`You are now ${S.me().name}`);
     },
-    reset: () => {
-      if (confirm('Reset all demo data? Books you uploaded and everything you changed will be lost.')) {
+    reset: () =>
+      confirmModal('Reset all demo data?', 'Books you uploaded and everything you changed will be lost.', 'Reset demo data', () => {
         S.reset();
-        closeModal();
         location.hash = '#/';
         toast('Demo data reset');
-      }
-    },
+      }),
     'close-modal': () => closeModal(),
     genre: (d) => {
       ui.genre[d.section] = d.genre;
@@ -900,10 +1306,45 @@
       toast(d.shelf ? `Moved to ${SHELF_LABEL[d.shelf]}` : 'Removed from your shelves');
     }),
     buy: (d) => buyModal(d.kind, d.id),
-    gift: (d) => attempt(() => {
-      S.giftToChild(d.child, d.kind, d.id);
-      toast(`Bought for ${S.user(d.child).name}`);
+    gift: (d) => giftModal(d.id, d.to),
+    wish: (d) => attempt(() => {
+      S.toggleWishlist(d.id);
+      toast(S.lib(S.me().id).wishlist.includes(d.id) ? 'Added to your wishlist' : 'Removed from your wishlist');
     }),
+    follow: (d) => attempt(() => {
+      S.toggleFollow(d.kind, d.id);
+      const on = S.follows(S.me().id, d.kind, d.id);
+      toast(on ? (d.kind === 'author' ? `Following ${S.user(d.id).name}. New chapters will appear in your inbox.` : "We'll tell you when new chapters come out.") : 'Unfollowed');
+    }),
+    reader: (d) => {
+      const p = readerPrefs;
+      if (d.set === 'bigger') p.size = Math.min(1.6, Math.round((p.size + 0.15) * 100) / 100);
+      if (d.set === 'smaller') p.size = Math.max(0.85, Math.round((p.size - 0.15) * 100) / 100);
+      if (d.set === 'spacing') p.spacing = p.spacing === 'wide' ? 'normal' : 'wide';
+      if (d.set === 'font') p.font = p.font === 'easy' ? 'book' : 'easy';
+      if (d.set === 'night') p.night = !p.night;
+      saveReaderPrefs();
+      render();
+    },
+    age: (d) => {
+      ui.age = d.age;
+      render();
+    },
+    'clear-filters': (d) => {
+      Object.assign(ui, { q: { ...ui.q, [d.section]: '' }, genre: { ...ui.genre, [d.section]: '' }, price: { ...ui.price, [d.section]: 'all' }, sort: { ...ui.sort, [d.section]: '' } });
+      render();
+    },
+    plan: (d) => planModal(d.id),
+    'clear-plan': (d) =>
+      confirmModal('Remove the reading plan?', 'The schedule goes, but the discussion posts stay with the group.', 'Remove plan', () => attempt(() => S.clearPlan(d.id))),
+    'delete-review': (d) => confirmModal('Delete your review?', '', 'Delete review', () => attempt(() => S.deleteReview(d.id))),
+    'notifs-read': () => S.markNotificationsRead(),
+    'friend-ok': (d) => attempt(() => {
+      S.decideFriendship(d.id, true);
+      toast('Thanks. They will be friends once every grown-up has said yes.');
+    }),
+    'friend-no': (d) => attempt(() => S.decideFriendship(d.id, false)),
+    'code-toggle': (d) => attempt(() => S.setCodeActive(d.code, !!d.on)),
     download: (d) => download(d.kind, d.id, d.format),
     recommend: (d) => recommendModal(d.kind, d.id),
     'open-rec': (d, el, e) => {
@@ -920,23 +1361,20 @@
       toast('Friend request sent');
     }),
     accept: (d) => attempt(() => {
-      S.respondFriendRequest(d.id, true);
-      toast(`You and ${S.user(d.id).name} are now friends`);
+      const res = S.respondFriendRequest(d.id, true);
+      toast(res === 'needs-approval' ? "We've asked your grown-up. You'll be friends when they say yes." : `You and ${S.user(d.id).name} are now friends`);
     }),
     decline: (d) => attempt(() => S.respondFriendRequest(d.id, false)),
     'cancel-request': (d) => S.cancelFriendRequest(d.id),
-    unfriend: (d) => {
-      if (confirm(`Remove ${S.user(d.id).name} as a friend?`)) S.unfriend(d.id);
-    },
+    unfriend: (d) => confirmModal(`Remove ${S.user(d.id).name} as a friend?`, '', 'Remove friend', () => S.unfriend(d.id)),
     'new-group': () => groupModal(),
     'add-member': (d) => attempt(() => S.addToGroup(d.group, d.id)),
     'remove-member': (d) => attempt(() => S.removeFromGroup(d.group, d.id)),
-    'leave-group': (d) => {
-      if (confirm('Leave this group?')) {
+    'leave-group': (d) =>
+      confirmModal('Leave this group?', '', 'Leave group', () => {
         S.removeFromGroup(d.id, S.me().id);
         location.hash = '#/friends';
-      }
-    },
+      }),
     'group-picture': (d) => {
       const g = S.group(d.id);
       openModal(
@@ -944,16 +1382,16 @@
         (fd) => S.setGroupPicture(d.id, fd.get('picture'))
       );
     },
-    'rename-group': (d) => {
-      const name = prompt('New name for the group', S.group(d.id).name);
-      if (name) attempt(() => S.renameGroup(d.id, name));
-    },
-    'delete-group': (d) => {
-      if (confirm('Delete this group for everyone?')) {
-        attempt(() => S.deleteGroup(d.id));
+    'rename-group': (d) =>
+      openModal(
+        `<h2>Rename group</h2><form class="form"><label>Group name<input name="name" required maxlength="60" value="${esc(S.group(d.id).name)}" autofocus></label><div class="actions"><button class="btn">Save name</button><button type="button" class="btn ghost" data-action="close-modal">Cancel</button></div></form>`,
+        (fd) => S.renameGroup(d.id, fd.get('name'))
+      ),
+    'delete-group': (d) =>
+      confirmModal('Delete this group for everyone?', 'Its reading plan and discussion are deleted too.', 'Delete group', () => {
+        S.deleteGroup(d.id);
         location.hash = '#/friends';
-      }
-    },
+      }),
     approve: (d) => attempt(() => {
       S.resolveRequest(d.req, true);
       toast('Bought. It is in their library now.');
@@ -963,21 +1401,17 @@
     'become-author': () => attempt(() => S.becomeAuthor()),
     publish: (d) => attempt(() => {
       S.updateBook(d.id, { published: !!d.on });
-      toast(d.on ? 'Published. Readers can find it now.' : 'Unpublished. Existing buyers keep access.');
+      const b = S.book(d.id);
+      toast(!d.on ? 'Unpublished. Existing buyers keep access.' : b.section === 'kids' ? "Sent to the Bookpile team. It goes live once it's approved." : 'Published. Readers can find it now.');
     }),
     'edit-chapter': (d) => chapterModal(d.id),
     'move-chapter': (d) => attempt(() => S.moveChapter(d.id, Number(d.dir))),
-    'delete-chapter': (d) => {
-      if (confirm(`Delete "${S.chapter(d.id).title}"?`)) attempt(() => S.deleteChapter(d.id));
-    },
-    'delete-book': (d) => {
-      if (!confirm('Delete this book and all its chapters?')) return;
-      const ok = attempt(() => {
+    'delete-chapter': (d) => confirmModal(`Delete "${S.chapter(d.id).title}"?`, '', 'Delete chapter', () => S.deleteChapter(d.id)),
+    'delete-book': (d) =>
+      confirmModal('Delete this book?', 'All its chapters are deleted too.', 'Delete book', () => {
         S.deleteBook(d.id);
-        return true;
-      });
-      if (ok) location.hash = '#/author';
-    },
+        location.hash = '#/author';
+      }),
   };
 
   document.addEventListener('click', (e) => {
@@ -994,6 +1428,14 @@
     if (el.dataset.input === 'search') {
       ui.q[el.dataset.section] = el.value;
       document.getElementById('results').innerHTML = catalogResults(el.dataset.section);
+    } else if (el.dataset.input === 'code') {
+      const q = S.quote(el.dataset.kind, el.dataset.id, el.value.trim());
+      const msg = document.getElementById('code-msg');
+      const btn = document.getElementById('buy-btn');
+      if (!el.value.trim()) msg.textContent = '';
+      else msg.textContent = q.applied ? `${q.percent}% off applied.` : 'That code does not work for this book.';
+      msg.className = `small ${el.value.trim() && !q.applied ? 'error-text' : 'ok-text'}`;
+      btn.textContent = `Buy for ${money(q.applied ? q.price : S.priceOf(el.dataset.kind, el.dataset.id))}`;
     } else if (el.dataset.input === 'people') {
       ui.peopleQ = el.value;
       document.getElementById('people-results').innerHTML = peopleResults(S.me(), S.discoverPeople(S.me(), ui.peopleQ));
@@ -1002,6 +1444,11 @@
 
   document.addEventListener('change', (e) => {
     const el = e.target;
+    if (el.dataset.change === 'filter') {
+      ui[el.dataset.key][el.dataset.section] = el.value;
+      document.getElementById('results').innerHTML = catalogResults(el.dataset.section);
+      return;
+    }
     if (el.dataset.change === 'chapter-price') {
       attempt(() => {
         S.updateChapter(el.dataset.id, { price: el.value });
@@ -1030,15 +1477,33 @@
     const kind = form.dataset.form;
     if (!kind) return;
     e.preventDefault();
-    const fd = new FormData(form);
+    const fd = new FormData(form, e.submitter);
     try {
       if (kind === 'new-book') {
-        const id = S.createBook(Object.fromEntries(fd));
+        const patch = await bookPatch(fd);
+        const id = S.createBook(patch);
+        S.updateBook(id, { ongoing: patch.ongoing, ageBand: patch.ageBand, ...(patch.image ? { image: patch.image } : {}) });
         location.hash = `#/author/book/${id}`;
         toast('Draft created. Now add chapters.');
       } else if (kind === 'edit-book') {
-        S.updateBook(form.dataset.book, Object.fromEntries(fd));
-        toast('Details saved');
+        S.updateBook(form.dataset.book, await bookPatch(fd));
+        const b = S.book(form.dataset.book);
+        toast(b.section === 'kids' && b.published && b.review === 'pending' ? 'Saved and sent to the Bookpile team for review' : 'Details saved');
+      } else if (kind === 'review') {
+        S.writeReview(form.dataset.book, { text: fd.get('text'), reaction: fd.get('reaction') });
+        toast(S.isChild(S.me()) ? 'Thanks for telling us!' : 'Review posted');
+      } else if (kind === 'post') {
+        S.postInGroup(form.dataset.group, form.dataset.chapter, { text: fd.get('text'), reaction: fd.get('reaction') });
+      } else if (kind === 'child-settings') {
+        S.setChildSettings(form.dataset.child, { allowance: fd.get('allowance'), ageBand: fd.get('ageBand'), approveFriends: fd.get('approveFriends') === 'on' });
+        toast('Settings saved');
+      } else if (kind === 'review-decision') {
+        const yes = fd.get('decision') === 'approve';
+        S.decideReview(form.dataset.book, yes, fd.get('note'));
+        toast(yes ? "Approved. It's live in the children's section." : 'Sent back to the author with your note');
+      } else if (kind === 'code') {
+        S.createCode(form.dataset.book, fd.get('code'), fd.get('percent'));
+        toast('Code created');
       } else if (kind === 'add-chapter') {
         const file = fd.get('file');
         let content = fd.get('content');
@@ -1047,8 +1512,9 @@
           content = await readTextFile(file);
           if (!title) title = file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ');
         }
-        S.addChapter(form.dataset.book, { title, price: fd.get('price'), content });
-        toast('Chapter added');
+        const releaseAt = fd.get('releaseAt') || null;
+        S.addChapter(form.dataset.book, { title, price: fd.get('price'), content, releaseAt });
+        toast(releaseAt ? `Chapter scheduled for ${dateStr(Date.parse(releaseAt))}` : 'Chapter added');
       } else if (kind === 'manuscript') {
         const text = await readTextFile(fd.get('file'));
         const parts = S.splitManuscript(text);

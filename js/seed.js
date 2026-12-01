@@ -7,7 +7,7 @@
    (adult books) and 'K' is img/sheets/kids-covers.webp (children's books).
    tools/crop_covers.py uses it to cut the covers out. */
 const Seed = (() => {
-  const VERSION = 6;
+  const VERSION = 7;
   const DAY = 86400000;
 
   const readers = [
@@ -18,6 +18,7 @@ const Seed = (() => {
     { id: 'u_ellen', name: 'Ellen Marsh', handle: 'ellenmarsh', type: 'adult', color: '#a0392f', bio: 'Book club organiser. I read a bit of everything.' },
     { id: 'u_rui', name: 'Rui Costa', handle: 'ruicosta', type: 'adult', color: '#3c6e2f', isAuthor: true, bio: "I write funny children's books about machines and families." },
     { id: 'u_hana', name: 'Hana Mori', handle: 'hanamori', type: 'adult', color: '#c0702a', isAuthor: true, bio: 'Picture books and early readers. Former primary school teacher.' },
+    { id: 'u_team', name: 'Bookpile Team', handle: 'bookpileteam', type: 'adult', role: 'admin', color: '#262a45', bio: "We check every children's book before it goes live." },
     { id: 'u_leo', name: 'Leo', handle: 'leo', type: 'child', parentId: 'u_maya', color: '#e4572e', bio: 'I like dragons and books with jokes.' },
     { id: 'u_zara', name: 'Zara', handle: 'zara', type: 'child', parentId: 'u_priya', color: '#2e86ab', bio: 'Owls are my favourite.' },
     { id: 'u_sam', name: 'Sam', handle: 'sam', type: 'child', parentId: 'u_daniel', color: '#7a9e1f', bio: 'Learning to read big books!' },
@@ -55,7 +56,7 @@ const Seed = (() => {
   const AVATARS = {
     u_maya: 'reader-glasses', u_daniel: 'reader-train', u_priya: 'reader-laughing', u_tom: 'reader-student', u_ellen: 'reader-grandma',
     u_rui: 'clockwork', u_hana: 'palette', u_leo: 'kid-map', u_zara: 'kid-astronaut', u_sam: 'kid-skateboard',
-    u_carson: 'treasure-map', u_tanara: 'fairy-castle',
+    u_carson: 'treasure-map', u_tanara: 'fairy-castle', u_team: 'mini-library',
     u_vance: 'spaceship', u_reed: 'griffin', u_cole: 'city', u_lee: 'rose', u_price: 'gothic-castle', u_blake: 'detective',
     u_patel: 'brain', u_ramos: 'chef-hat', u_stone: 'manor', u_chen: 'pocket-watch', u_west: 'rebel', u_cruz: 'poetry-book',
     u_khan: 'brave-adventurer', u_wilson: 'newspaper', u_ho: 'mentor', u_gallo: 'microphone', u_hart: 'map-magnifier',
@@ -576,7 +577,121 @@ Quantum computers try to put superposition to work. Physicists still argue about
       { id: 'g_scifi', name: 'Sci-fi Swap', ownerId: 'u_daniel', picture: 'galaxy', members: ['u_daniel', 'u_maya'], createdAt: now - 30 * DAY },
       { id: 'g_dragons', name: 'Dragon Readers', ownerId: 'u_leo', picture: 'kids-reading-group', members: ['u_leo', 'u_zara', 'u_sam'], createdAt: now - 10 * DAY }
     );
+    extras(s, now);
     return s;
+  }
+
+  const AGE = {
+    picture: ['k_river', 'k_pixie', 'k_orchestra'],
+    early: ['k_gremlins', 'k_darcy', 'k_dragonfriend', 'k_inventors', 'k_library', 'k_lostmap', 'k_spacerace', 'k_crystal'],
+  };
+
+  /** Demo data for reading progress, reviews, series, book clubs and family settings. */
+  function extras(s, now) {
+    const HOUR = 3600000;
+    // children's books: approved, with an age band
+    for (const b of Object.values(s.books)) {
+      if (b.section !== 'kids') continue;
+      b.review = 'approved';
+      b.ageBand = AGE.picture.includes(b.id) ? 'picture' : AGE.early.includes(b.id) ? 'early' : 'middle';
+    }
+    // a children's book waiting for the Bookpile team
+    const pend = { id: 'k_nightbus', authorId: 'u_carson', section: 'kids', genre: 'Adventure', title: 'The Night Library Bus', blurb: 'A library on wheels that only comes out after bedtime.', price: 3.99, color: '#2b4c8c', chapterIds: ['k_nightbus_c1', 'k_nightbus_c2'], published: true, review: 'pending', submittedAt: now - 5 * HOUR, ageBand: 'early', image: null, createdAt: now - DAY };
+    s.books[pend.id] = pend;
+    s.chapters.k_nightbus_c1 = { id: 'k_nightbus_c1', bookId: pend.id, title: 'The Bus at the Bus Stop', price: 0, content: `At ten past nine, a bus with round yellow windows stopped outside Ollie's house. On the side it said: NIGHT LIBRARY. NO TICKET NEEDED.
+
+Ollie looked at his parents' window. The light was off. He put on his slippers.` };
+    s.chapters.k_nightbus_c2 = { id: 'k_nightbus_c2', bookId: pend.id, title: 'Shelves on Wheels', price: 0.79, content: `Inside, the bus was a library, with comfy seats and lamps shaped like moons. The driver was a badger in a cardigan.
+
+"One book each," said the badger. "And everybody home before the milkman."` };
+
+    // ongoing series: a new chapter of Nebula's Edge came out yesterday, and Neon Knights has one scheduled
+    const neb = s.books.b_nebula;
+    neb.ongoing = true;
+    s.chapters.b_nebula_c4 = { id: 'b_nebula_c4', bookId: 'b_nebula', title: 'The Second Beacon', price: 1.79, releaseAt: now - 20 * HOUR, announced: false, content: `Three weeks after Ilse switched the beacon to their own call sign, a second light answered from the far side of the nebula.
+
+It did not send an invitation. It sent a question, in perfect Standard: "Are you the ones who stayed?"
+
+Ilse looked at her crew. Then she typed: "Yes."` };
+    neb.chapterIds.push('b_nebula_c4');
+    const neon = s.books.b_neon;
+    neon.ongoing = true;
+    s.chapters.b_neon_c4 = { id: 'b_neon_c4', bookId: 'b_neon', title: 'Panel Four: Static', price: 1.99, releaseAt: now + 3 * DAY, announced: false, content: `PANEL ONE. The city's lights go out, block by block.
+
+PANEL TWO. Six visors glow in the dark.
+
+KAY-7: Deliveries are cancelled. Knights, to the power station.` };
+    neon.chapterIds.push('b_neon_c4');
+
+    // follows, progress, wishlists
+    const L = s.library;
+    for (const l of Object.values(L)) { l.progress = {}; l.wishlist = []; l.follows = { books: [], authors: [] }; }
+    L.u_daniel.follows.books.push('b_nebula', 'b_neon');
+    L.u_maya.follows.authors.push('u_vance', 'u_blake');
+    L.u_tom.follows.books.push('b_neon');
+    L.u_daniel.chapters.push('b_nebula_c4');
+    const prog = (u, b, c, h) => (L[u].progress[b] = { chapterId: c, at: now - h * HOUR });
+    prog('u_maya', 'b_fog', 'b_fog_c2', 3);
+    prog('u_maya', 'b_nebula', 'b_nebula_c2', 30);
+    prog('u_maya', 'b_compass', 'b_compass_c1', 50);
+    prog('u_daniel', 'b_nebula', 'b_nebula_c3', 6);
+    prog('u_priya', 'b_compass', 'b_compass_c2', 8);
+    prog('u_tom', 'b_whispers', 'b_whispers_c2', 12);
+    prog('u_leo', 'k_dragonfriend', 'k_dragonfriend_c2', 4);
+    prog('u_zara', 'k_orchestra', 'k_orchestra_c1', 9);
+    prog('u_sam', 'k_pixie', 'k_pixie_c2', 20);
+    L.u_maya.wishlist.push('b_fiesta', 'b_cave');
+    L.u_tom.wishlist.push('b_neon');
+    L.u_daniel.wishlist.push('b_startup');
+    L.u_leo.wishlist.push('k_starfall');
+
+    // reading history: streaks of 4 days (Maya), 8 days (Daniel), 3 days (Leo)
+    s.readLog = [];
+    const read = (u, ids, days) => { for (let d = 0; d < days; d++) for (const c of ids) s.readLog.push({ userId: u, bookId: s.chapters[c].bookId, chapterId: c, at: now - d * DAY - 2 * HOUR }); };
+    read('u_maya', ['b_fog_c1', 'b_fog_c2'], 4);
+    read('u_daniel', ['b_nebula_c1', 'b_nebula_c2', 'b_nebula_c3'], 8);
+    read('u_priya', ['b_compass_c1', 'b_compass_c2'], 2);
+    read('u_tom', ['b_whispers_c1', 'b_whispers_c2', 'b_fog_c1'], 1);
+    read('u_leo', ['k_dragonfriend_c1', 'k_dragonfriend_c2', 'k_pixie_c1'], 3);
+    read('u_zara', ['k_orchestra_c1', 'k_pixie_c1'], 2);
+    read('u_sam', ['k_pixie_c1', 'k_pixie_c2'], 1);
+
+    // reviews (young readers pick a reaction)
+    s.reviews = [
+      { id: 'rv1', userId: 'u_daniel', bookId: 'b_nebula', text: 'The best short science fiction I have read in years. The towers singing back to each other gave me chills, and the ending is quietly hopeful.', at: now - 2 * DAY },
+      { id: 'rv2', userId: 'u_priya', bookId: 'b_compass', text: 'A small, honest memoir about grief and family. The compass detail is perfect. Have tissues nearby for the last chapter.', at: now - 3 * DAY },
+      { id: 'rv3', userId: 'u_tom', bookId: 'b_skull', text: 'Read it on a night shift and regretted it. In a good way.', at: now - 5 * DAY },
+      { id: 'rv4', userId: 'u_ellen', bookId: 'b_echoes', text: 'Beautifully paced. Alice is a heroine I will remember.', at: now - 6 * DAY },
+      { id: 'rv5', userId: 'u_maya', bookId: 'b_whispers', text: 'Short poems that are perfect before bed. "Washing Line" is my favourite.', at: now - 9 * DAY },
+      { id: 'rv6', userId: 'u_zara', bookId: 'k_orchestra', reaction: 'loved', at: now - DAY },
+      { id: 'rv7', userId: 'u_leo', bookId: 'k_dragonfriend', reaction: 'want-more', at: now - 2 * DAY },
+      { id: 'rv8', userId: 'u_sam', bookId: 'k_pixie', reaction: 'funny', at: now - 3 * DAY },
+    ];
+
+    // book clubs: a reading plan and a chapter-by-chapter discussion
+    const g = s.groups.find((x) => x.id === 'g_thursday');
+    g.plan = { bookId: 'b_compass', schedule: [{ chapterId: 'b_compass_c1', due: now - 2 * DAY }, { chapterId: 'b_compass_c2', due: now + 2 * DAY }, { chapterId: 'b_compass_c3', due: now + 6 * DAY }] };
+    g.posts = [
+      { id: 'p1', userId: 'u_priya', chapterId: 'b_compass_c1', text: 'The biscuit tin got me. Everyone has a tin like that somewhere.', at: now - 30 * HOUR },
+      { id: 'p2', userId: 'u_maya', chapterId: 'b_compass_c1', text: 'Same. And a compass that points home instead of north is such a good idea.', at: now - 26 * HOUR },
+      { id: 'p3', userId: 'u_daniel', chapterId: 'b_compass_c1', text: 'Not my usual kind of book but I am hooked. No spoilers for chapter 2 please!', at: now - 10 * HOUR },
+    ];
+    const kg = s.groups.find((x) => x.id === 'g_dragons');
+    kg.plan = { bookId: 'k_dragonfriend', schedule: [{ chapterId: 'k_dragonfriend_c1', due: now - DAY }, { chapterId: 'k_dragonfriend_c2', due: now + 2 * DAY }, { chapterId: 'k_dragonfriend_c3', due: now + 5 * DAY }] };
+    kg.posts = [
+      { id: 'p4', userId: 'u_leo', chapterId: 'k_dragonfriend_c1', reaction: 'exciting', at: now - 20 * HOUR },
+      { id: 'p5', userId: 'u_zara', chapterId: 'k_dragonfriend_c1', reaction: 'loved', at: now - 12 * HOUR },
+    ];
+
+    // family settings: pocket money, friend approval, age bands
+    Object.assign(s.users.u_leo, { allowance: 5, approveFriends: true, ageBand: 'early' });
+    Object.assign(s.users.u_zara, { allowance: 0, approveFriends: true, ageBand: 'early' });
+    Object.assign(s.users.u_sam, { allowance: 0, approveFriends: true, ageBand: 'picture' });
+
+    // an author discount code
+    s.codes = [{ code: 'FOG20', bookId: 'b_fog', authorId: 'u_blake', percent: 20, uses: 2, active: true, at: now - 7 * DAY }];
+    s.notifications = [];
+    s.friendApprovals = [];
   }
 
   /** [bookId, row, column] for every cover in the cover sheet. */

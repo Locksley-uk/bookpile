@@ -39,7 +39,9 @@ test('adults and children cannot be friends, except the parent link to view', ()
 });
 
 test('a child purchase becomes a request the parent approves', () => {
-  fresh('u_leo');
+  fresh('u_maya');
+  Store.setChildSettings('u_leo', { allowance: 0 }); // no pocket money, so everything is a request
+  Store.switchUser('u_leo');
   assert.strictEqual(Store.purchase('book', 'k_gremlins'), 'requested');
   assert.strictEqual(Store.ownsBook('u_leo', 'k_gremlins'), false);
   assert.strictEqual(Store.purchase('book', 'k_gremlins'), 'already-requested');
@@ -119,14 +121,15 @@ test('authors create, price, publish and cannot delete sold work', () => {
   Store.addChapters(id, parts.map((p, i) => ({ ...p, price: i ? 0.5 : 0 })));
   assert.strictEqual(Store.chaptersOf(id).length, 4);
   Store.updateBook(id, { published: true });
+  Store.switchUser('u_team');
+  Store.decideReview(id, true);
+  Store.switchUser('u_tom');
   const ch = Store.book(id).chapterIds[1];
   Store.moveChapter(ch, -1);
   assert.strictEqual(Store.book(id).chapterIds[0], ch);
   Store.switchUser('u_leo'); // kids section book visible to child
   assert.ok(Store.canSeeBook(Store.me(), Store.book(id)));
-  Store.purchase('chapter', ch);
-  Store.switchUser('u_maya');
-  Store.resolveRequest(Store.requestsFor('u_maya').find((r) => r.targetId === ch).id, true);
+  assert.strictEqual(Store.purchase('chapter', ch), 'bought'); // within Leo's pocket money
   Store.switchUser('u_tom');
   assert.throws(() => Store.deleteChapter(ch));
   assert.throws(() => Store.deleteBook(id));
@@ -198,6 +201,114 @@ test('group pictures', () => {
 test('every book has a cover and the children\'s section has 25 books', () => {
   fresh();
   const books = Object.values(Store.state.books);
-  assert.strictEqual(books.filter((b) => b.section === 'kids').length, 25);
-  assert.ok(books.every((b) => b.image && b.chapterIds.length === 3));
+  const live = books.filter((b) => Store.approved(b));
+  assert.strictEqual(live.filter((b) => b.section === 'kids').length, 25);
+  assert.ok(live.every((b) => b.image && b.chapterIds.length >= 3));
+  assert.strictEqual(Store.reviewQueue().length, 1);
+});
+
+test("children's books need the Bookpile team's approval", () => {
+  fresh('u_hana');
+  const id = Store.createBook({ title: 'Kite Night', section: 'kids' });
+  Store.addChapter(id, { content: 'Up it went.' });
+  Store.updateBook(id, { published: true });
+  assert.strictEqual(Store.book(id).review, 'pending');
+  Store.switchUser('u_leo');
+  assert.strictEqual(Store.canSeeBook(Store.me(), Store.book(id)), false);
+  assert.throws(() => Store.decideReview(id, true));
+  Store.switchUser('u_team');
+  assert.throws(() => Store.decideReview(id, false, '')); // a note is needed for changes
+  Store.decideReview(id, true);
+  Store.switchUser('u_leo');
+  assert.strictEqual(Store.canSeeBook(Store.me(), Store.book(id)), true);
+  assert.strictEqual(Store.notificationsFor('u_hana').at(0).type, 'review-approved');
+  // a change sends it back
+  Store.switchUser('u_hana');
+  Store.updateBook(id, { title: 'Kite Night!' });
+  assert.strictEqual(Store.book(id).review, 'pending');
+  Store.updateBook(id, { title: 'Kite Night!' }); // no change: stays as it is
+  assert.strictEqual(Store.reviewQueue().filter((b) => b.id === id).length, 1);
+});
+
+test('scheduled chapters stay hidden until release, then followers hear about it', () => {
+  fresh('u_maya');
+  assert.strictEqual(Store.chaptersFor(Store.me(), 'b_neon').length, 3);
+  assert.strictEqual(Store.ownsChapter('u_maya', 'b_neon_c4'), false);
+  assert.throws(() => Store.purchase('chapter', 'b_neon_c4'));
+  // the seeded Nebula chapter came out yesterday: Daniel follows the book, Maya follows the author
+  assert.ok(Store.notificationsFor('u_daniel').some((n) => n.chapterId === 'b_nebula_c4'));
+  assert.ok(Store.notificationsFor('u_maya').some((n) => n.chapterId === 'b_nebula_c4'));
+  Store.switchUser('u_fox');
+  assert.strictEqual(Store.chaptersFor(Store.me(), 'b_neon').length, 4); // the author sees it
+  assert.throws(() => Store.updateChapter('b_neon_c1', { releaseAt: Date.now() + 86400000 }));
+});
+
+test('reading progress, continue reading and streaks', () => {
+  fresh('u_tom');
+  Store.recordRead('b_fog_c1');
+  const c = Store.continueReading('u_tom').find((x) => x.book.id === 'b_fog');
+  assert.strictEqual(c.index, 0);
+  assert.strictEqual(Store.shelfOf('u_tom', 'b_fog'), 'pile'); // already shelved, so unchanged
+  Store.recordRead('b_compass_c2'); // not owned: ignored
+  assert.ok(!Store.continueReading('u_tom').some((x) => x.book.id === 'b_compass'));
+  assert.strictEqual(Store.streakOf('u_daniel'), 8);
+  assert.ok(Store.badgesFor('u_daniel').find((b) => b.id === 'streak-7').earned);
+});
+
+test('reviews: adults write, children pick a reaction, and children only see children', () => {
+  fresh('u_tom');
+  Store.writeReview('b_fog', { text: 'Atmospheric.' });
+  assert.throws(() => Store.writeReview('b_fog', { text: '' }));
+  Store.switchUser('u_leo');
+  assert.throws(() => Store.writeReview('k_pixie', { text: 'Free text from a child' }));
+  Store.writeReview('k_pixie', { reaction: 'funny' });
+  assert.ok(Store.reviewsFor(Store.me(), 'k_pixie').every((r) => Store.user(r.userId).type === 'child' || r.userId === 'u_maya'));
+  Store.switchUser('u_tom'); // not Leo's parent: cannot see his reaction
+  assert.ok(!Store.reviewsFor(Store.me(), 'k_pixie').some((r) => r.userId === 'u_leo'));
+  Store.switchUser('u_maya'); // his parent can
+  assert.ok(Store.reviewsFor(Store.me(), 'k_pixie').some((r) => r.userId === 'u_leo'));
+});
+
+test('pocket money, gifts, wishlists and discount codes', () => {
+  fresh('u_leo');
+  assert.strictEqual(Store.purchase('chapter', 'k_gremlins_c2'), 'bought'); // £0.79 from £5
+  assert.strictEqual(Store.allowanceLeft('u_leo'), 4.21);
+  assert.strictEqual(Store.purchase('book', 'k_starfall'), 'requested'); // £4.99 is more than is left
+  Store.switchUser('u_maya');
+  assert.throws(() => Store.giftBook('b_neon', 'u_ellen')); // not a friend
+  Store.giftBook('b_neon', 'u_tom', 'Enjoy');
+  assert.ok(Store.ownsBook('u_tom', 'b_neon'));
+  assert.ok(!Store.lib('u_tom').wishlist.includes('b_neon'));
+  assert.strictEqual(Store.notificationsFor('u_tom')[0].type, 'gift');
+  assert.strictEqual(Store.quote('book', 'b_fog', 'fog20').price, 5.19);
+  assert.throws(() => Store.purchase('book', 'b_nebula', 'FOG20'));
+  Store.switchUser('u_priya');
+  Store.purchase('chapter', 'b_fog_c2', 'FOG20');
+  assert.strictEqual(Store.state.sales.at(-1).amount, 1.19);
+});
+
+test('friendships between children wait for their parents', () => {
+  fresh('u_zara');
+  assert.strictEqual(Store.respondFriendRequest('u_sam', true), 'needs-approval');
+  assert.strictEqual(Store.friendStatus('u_zara', 'u_sam'), 'none');
+  const fa = Store.friendApprovalsFor('u_priya')[0];
+  Store.switchUser('u_priya');
+  Store.decideFriendship(fa.id, true);
+  assert.strictEqual(Store.friendStatus('u_zara', 'u_sam'), 'none'); // Sam's parent has not said yes yet
+  Store.switchUser('u_daniel');
+  Store.decideFriendship(fa.id, true);
+  assert.strictEqual(Store.friendStatus('u_zara', 'u_sam'), 'friends');
+  assert.throws(() => Store.setChildSettings('u_leo', { allowance: 3 })); // not his parent
+});
+
+test('book club plans and spoiler-safe discussion', () => {
+  fresh('u_maya');
+  const prog = Store.planProgress('g_thursday');
+  assert.deepStrictEqual(prog.map((p) => [p.user.id, p.upTo]), [['u_maya', 1], ['u_daniel', 0], ['u_priya', 2]]);
+  Store.postInGroup('g_thursday', 'b_compass_c1', { text: 'Great start' });
+  Store.switchUser('u_leo');
+  assert.throws(() => Store.postInGroup('g_dragons', 'k_dragonfriend_c1', { text: 'free text' }));
+  Store.postInGroup('g_dragons', 'k_dragonfriend_c1', { reaction: 'loved' });
+  Store.switchUser('u_daniel');
+  assert.throws(() => Store.setPlan('g_thursday', 'b_fog', [])); // only the owner
 });

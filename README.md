@@ -35,6 +35,18 @@ Then visit http://localhost:8000. Use **Switch** in the header to see the site a
 - **Friends and groups.** Friend requests, a "What your friends are reading" view showing each friend's current books and book pile, an activity feed, and groups (for example a book club) showing every member's reading and pile, plus the books most piled in the group.
 - **Author section.** Create a book, add chapters by pasting text or uploading a `.txt`, `.md` or `.html` file, or upload a whole manuscript and have it split into chapters at headings like `Chapter 1: Title` or `# Title`. Set the book price and each chapter's price, reorder chapters, choose the main or children's section, and publish or unpublish. The dashboard shows sales, revenue and ratings.
 
+## Reading, series and book clubs
+
+- **Continue reading.** Bookpile remembers the last chapter you opened in each book and shows a "Continue reading" row on the home page and in your library. Opening a chapter also counts towards your reading streak.
+- **Reading settings.** In the reader: bigger or smaller text, wider spacing, an easy-read font (Atkinson Hyperlegible) and a night mode. They are remembered in your browser.
+- **Ongoing series.** Authors can mark a book as ongoing and schedule chapters for a future date. Scheduled chapters show as "coming soon" and can't be read or bought until they are out. Readers can follow a series or an author, and get a message in their inbox when a new chapter comes out.
+- **Reviews.** Adults write reviews; friends' reviews are shown first. Young readers pick a reaction ("Loved it!", "So funny") instead of writing, and only see other young readers' reactions.
+- **Wishlists and gifts.** Add books you'd like to your wishlist; friends can see it and give you a book from it. Adults can give a book to an adult friend, or a children's book to their own child, with a message.
+- **Book club plans.** A group's owner picks a book and a date for each chapter. Members see the schedule and where everyone is. Each chapter has its own discussion, hidden until you've read that chapter so there are no spoilers. Young readers post reactions instead of text.
+- **Badges** include 3-day and 7-day reading streaks and a Reviewer badge.
+- **For authors:** upload a cover image, schedule chapters, create discount codes (for example `FOG20` on *Midnight Fog*), and see how many readers opened each chapter.
+- **Search filters:** price (any, free, under £4, under £6) and sort (A to Z, top rated, newest, lowest price, shortest).
+
 ## The children's section
 
 The children's section has its own look and its own rules. The rules are enforced in `js/store.js`, not only hidden in the interface:
@@ -44,6 +56,12 @@ The children's section has its own look and its own rules. The rules are enforce
 - Adults cannot add children as friends or see their profiles. The one exception is a parent, who can see their own child's profile, recommend children's books to them and buy books for them.
 - A child cannot buy anything. **Ask a grown-up** sends a request to their parent's inbox, and the parent approves or declines it.
 - A child cannot publish.
+- **Every children's book is checked first.** When an author publishes a children's book, or changes one, it goes to the Bookpile team (switch to the *Bookpile Team* account and open **Review**). It only appears in the children's section once approved. If the team asks for changes, the author gets their note in the inbox.
+- **Pocket money.** A parent can set a monthly allowance in **Family** (from their profile). A child can buy books within it straight away; anything more goes to the parent to approve.
+- **Friend approval.** When two children agree to be friends, each child's parent is asked first (this can be switched off per child).
+- **Weekly summary.** The Family page shows each child's chapters read, days reading, streak and books finished over the last 7 days.
+- **Age bands.** Children's books are tagged Picture books (3 to 6), Early readers (5 to 8) or Middle grade (8 to 12). A child's account opens on their own band, set by their parent.
+- **No free text between children.** In reviews and book club discussions, children choose from a set of friendly reactions.
 
 Adults can browse the children's section from the **Children's** tab.
 
@@ -55,6 +73,7 @@ Adults can browse the children's section from the **Children's** tab.
 | `css/styles.css` | Styles, including the separate children's theme and dark mode |
 | `js/seed.js` | Demo people, books and activity |
 | `js/thumbs.js` | Catalogue of profile pictures, badges and group pictures |
+| `js/kids-books.js` | The children's books |
 | `js/store.js` | State, saving to `localStorage`, rules and actions |
 | `js/epub.js` | EPUB and plain-text file builder, with a small zip writer |
 | `js/app.js` | Routing, pages, modals and event handling |
