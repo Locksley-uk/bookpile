@@ -883,3 +883,10 @@ body.kids .login-mark { --moon: #f6b26b; --book: #ffffff; --star-c: #ffffff; }
 @media (prefers-reduced-motion: reduce) { .tour-ring, .tour-card { transition: none; } }
 .kid-demo { gap: 10px; }
 .kid-demo small { font-weight: 400; opacity: 0.8; }
+
+/* sign-in tabs fit a phone: four equal tabs, long labels wrap */
+.login, .login-card { min-width: 0; max-width: 100%; box-sizing: border-box; }
+@media (max-width: 760px) {
+  .login-card .tabs { overflow: visible; gap: 0; }
+  .login-card .tab { flex: 1 1 0; min-width: 0; padding: 10px 4px; font-size: 0.92rem; white-space: normal; text-align: center; line-height: 1.2; }
+}

@@ -189,6 +189,13 @@
   function render() {
     if (!S.signedIn()) {
       bk = null;
+      // nothing from a signed-in page stays on the sign-in page: no companion, no tour
+      ui.drawer = { open: false, view: 'list' };
+      document.getElementById('cp-drawer')?.remove();
+      document.body.classList.remove('cp-on');
+      if (tour) endTour(false);
+      if (RA.on) raStop();
+      if (!/sign|wrong|match|PIN|email|password/i.test(toastEl.textContent)) { clearTimeout(toast.t); toastEl.className = 'toast'; }
       document.body.classList.toggle('kids', ui.loginTab === 'kid');
       document.body.classList.remove('child-account');
       document.querySelector('body > .tabbar')?.remove();
@@ -2859,7 +2866,7 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
       const f = main.querySelector('form[data-form=login]');
       f.email.value = d.email;
       f.password.value = 'bookpile';
-      f.requestSubmit();
+      submitForm(f);
     },
     'kid-family': (d) => {
       ui.kidFamily = d.email;
@@ -3011,7 +3018,7 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
     }
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.target.id === 'cp-input') {
       e.preventDefault();
-      e.target.form.requestSubmit();
+      submitForm(e.target.form);
       return;
     }
     if (e.key === 'Escape' && !modalRoot.hidden) closeModal();
@@ -3027,6 +3034,34 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
       if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); turnPage(-1); }
     }
   });
+
+  // Forms without native submission. Claude shows the published page in a
+  // sandboxed frame that blocks form submission, so a submit button or the
+  // Enter key sends our own submit event instead (it never leaves the page).
+  function submitForm(form, submitter = null) {
+    if (!form || !form.reportValidity()) return;
+    const btn = submitter || form.querySelector('button:not([type]), button[type=submit], input[type=submit]');
+    let ev;
+    try {
+      ev = new SubmitEvent('submit', { bubbles: true, cancelable: true, submitter: btn || null });
+    } catch (err) {
+      ev = new Event('submit', { bubbles: true, cancelable: true });
+    }
+    form.dispatchEvent(ev);
+  }
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('button, input[type=submit]');
+    if (!btn || !btn.form || btn.disabled) return;
+    if ((btn.getAttribute('type') || 'submit').toLowerCase() !== 'submit') return;
+    e.preventDefault(); // no native submission
+    submitForm(btn.form, btn);
+  }, true);
+  document.addEventListener('keydown', (e) => {
+    const el = e.target;
+    if (e.key !== 'Enter' || e.isComposing || !el.form || !el.matches('input:not([type=button]):not([type=submit]):not([type=file])')) return;
+    e.preventDefault();
+    submitForm(el.form);
+  }, true);
 
   document.addEventListener('submit', async (e) => {
     const form = e.target;
