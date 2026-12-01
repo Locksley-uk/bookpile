@@ -89,6 +89,10 @@ The children's section has its own look and its own rules. The rules are enforce
 
 Adults can browse the children's section from the **Children's** tab.
 
+## Showcase video
+
+`video/bookpile-showcase.mp4` is a two-minute styled tour of the main features, with its script in `video/SCRIPT.md`. Re-record it with `node tools/make_video.js` (needs Playwright with Chromium, and ffmpeg). The companion's replies and the read-aloud voice are scripted for the recording.
+
 ## Releasing
 
 Browsers keep files for a while (GitHub Pages says 10 minutes), so each release carries a version number on the stylesheet, the scripts and the cover pictures. When you release changes, bump it in two places, `index.html` (the `?v=` on each file) and `ASSET_V` in `js/app.js`, then rebuild the phone preview with `python3 tools/build_phone_preview.py`.
