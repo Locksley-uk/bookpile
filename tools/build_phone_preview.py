@@ -10,10 +10,10 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 page = (ROOT / 'index.html').read_text()
 
 # styles and scripts, inline
-page = page.replace('<link rel="stylesheet" href="css/styles.css">', '<style>\n' + (ROOT / 'css/styles.css').read_text() + '\n</style>')
-for src in re.findall(r'<script src="(js/[^"]+)"></script>', page):
+page = re.sub(r'<link rel="stylesheet" href="css/styles\.css[^"]*">', lambda m: '<style>\n' + (ROOT / 'css/styles.css').read_text() + '\n</style>', page)
+for tag, src in re.findall(r'(<script src="(js/[^"?]+)[^"]*"></script>)', page):
     code = (ROOT / src).read_text().replace('</script', '<\\/script')
-    page = page.replace(f'<script src="{src}"></script>', f'<script>\n{code}\n</script>')
+    page = page.replace(tag, f'<script>\n{code}\n</script>')
 page = re.sub(r'<link rel="(manifest|apple-touch-icon)"[^>]*>\n?', '', page)
 
 # pictures: a path -> data: URL table, swapped in as the app draws them
@@ -29,7 +29,8 @@ swap = """<script>
   var PICS = %s;
   function fix(el) {
     var s = el.getAttribute && el.getAttribute('src');
-    if (s && PICS[s]) el.setAttribute('src', PICS[s]);
+    var k = s && s.split('?')[0];
+    if (k && PICS[k]) el.setAttribute('src', PICS[k]);
   }
   new MutationObserver(function (list) {
     list.forEach(function (m) {

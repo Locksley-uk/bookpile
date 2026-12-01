@@ -89,6 +89,10 @@ The children's section has its own look and its own rules. The rules are enforce
 
 Adults can browse the children's section from the **Children's** tab.
 
+## Releasing
+
+Browsers keep files for a while (GitHub Pages says 10 minutes), so each release carries a version number on the stylesheet, the scripts and the cover pictures. When you release changes, bump it in two places, `index.html` (the `?v=` on each file) and `ASSET_V` in `js/app.js`, then rebuild the phone preview with `python3 tools/build_phone_preview.py`.
+
 ## Accessibility and inclusion
 
 - Checked with axe-core (WCAG 2.2 AA) on 31 screens, desktop and phone, in Dusk and Day: no violations.

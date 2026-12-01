@@ -138,12 +138,15 @@
     return S.canViewProfile(viewer, u) ? `<a class="person" href="#/profile/${u.id}">${inner}</a>` : `<span class="person">${inner}</span>`;
   }
 
+  // Bump with each release (and in index.html) so browsers fetch new covers, styles and scripts.
+  const ASSET_V = '20261201-2';
+  const asset = (src) => (src && src.startsWith('img/') ? `${src}${src.includes('?') ? '&' : '?'}v=${ASSET_V}` : src);
   function cover(b, size = '') {
     const author = S.user(b.authorId);
     // The drawn cover sits underneath; a cover image, when there is one, covers it.
     // If the image fails to load it is removed (see the error listener below).
     return `<div class="cover ${size} ${b.section === 'kids' ? 'kids-cover' : ''}${b.image ? ' has-image' : ''}" style="--c:${esc(b.color)}">
-      <span class="cover-title">${esc(b.title)}</span><span class="cover-author">${esc(author?.name || '')}</span>${b.image ? `<img src="${esc(b.image)}" alt="" loading="lazy" decoding="async">` : ''}</div>`;
+      <span class="cover-title">${esc(b.title)}</span><span class="cover-author">${esc(author?.name || '')}</span>${b.image ? `<img src="${esc(asset(b.image))}" alt="" loading="lazy" decoding="async">` : ''}</div>`;
   }
 
   function stars(avg, count) {
