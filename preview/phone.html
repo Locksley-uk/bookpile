@@ -1057,6 +1057,19 @@ body.reading #tour-pill { display: none; }
 .account-menu &gt; summary .avatar { flex: none; vertical-align: middle; }
 .account-menu &gt; summary .me-name { line-height: 1.2; }
 
+/* the tour moves between pages gently: the page fades, and the colours ease across
+   (from the adult pages to the children&#x27;s and back) instead of switching at once */
+body.tour-active, body.tour-active header, body.tour-active .tabbar { transition: background-color 0.6s ease, color 0.6s ease, border-color 0.6s ease; }
+body.tour-active main { transition: opacity 0.26s ease; }
+body.tour-moving main { opacity: 0; }
+body.tour-active #tour { transition: opacity 0.2s ease; }
+body.tour-moving #tour { opacity: 0; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) {
+  body.tour-active, body.tour-active header, body.tour-active .tabbar, body.tour-active main, body.tour-active #tour { transition: none; }
+}
+body.tour-easing *, body.tour-easing *::before, body.tour-easing *::after { transition: background-color 0.6s ease, color 0.6s ease, border-color 0.6s ease, opacity 0.26s ease !important; }
+@media (prefers-reduced-motion: reduce) { body.tour-easing *, body.tour-easing *::before, body.tour-easing *::after { transition: none !important; } }
+
 &lt;/style&gt;
 &lt;/head&gt;
 &lt;body&gt;
@@ -4121,7 +4134,7 @@ if (typeof module !== &#x27;undefined&#x27;) module.exports = Store;
   }
 
   // Bump with each release (and in index.html) so browsers fetch new covers, styles and scripts.
-  const ASSET_V = &#x27;20261201-2&#x27;;
+  const ASSET_V = &#x27;20261201-3&#x27;;
   const asset = (src) =&gt; (src &amp;&amp; src.startsWith(&#x27;img/&#x27;) ? `${src}${src.includes(&#x27;?&#x27;) ? &#x27;&amp;&#x27; : &#x27;?&#x27;}v=${ASSET_V}` : src);
   function cover(b, size = &#x27;&#x27;) {
     const author = S.user(b.authorId);
@@ -6183,9 +6196,10 @@ ${piled.length ? `&lt;section&gt;&lt;h2&gt;Most piled in this group&lt;/h2&gt;&l
         child &amp;&amp; { part: &#x27;You decide&#x27;, at: pick(&#x27;.family input[name=approveFriends]&#x27;), title: &#x27;New friends&#x27;, text: `Keep this on and you approve every new friend before they can see what ${cn} reads.` },
         child &amp;&amp; { part: &#x27;You decide&#x27;, at: pick(&#x27;.family input[name=helperOn]&#x27;), title: &#x27;Book friends&#x27;, text: `An AI book friend lets ${cn} chat with a character from their books. It&#x27;s off until you switch it on. It is gentle, spoiler-free and asks for no personal details, and you can read every chat.` },
         child &amp;&amp; { part: &#x27;You decide&#x27;, at: pick(&#x27;.family form[data-form=join-class]&#x27;), title: &#x27;School classes&#x27;, text: &quot;If a teacher gives you a class code, join here. Children can&#x27;t join a class on their own.&quot; },
+        { part: &#x27;What they see&#x27;, go: &#x27;#/family&#x27;, title: &quot;Over to the children&#x27;s side&quot;, text: `Next, the side of Bookpile ${child ? cn : &#x27;your children&#x27;} use${child ? &#x27;s&#x27; : &#x27;&#x27;}. It looks different on purpose: brighter colours and friendlier type, made for young readers. I&#x27;ll take you there now, and bring you back afterwards.` },
         { part: &#x27;What they see&#x27;, at: navSel(&#x27;#/kids&#x27;), go: &#x27;#/kids&#x27;, title: &quot;The children&#x27;s section&quot;, text: &quot;This is the side your children see. Every book here is checked by the Bookpile team first, and books for their age band come first.&quot; },
         kch &amp;&amp; { part: &#x27;Reading together&#x27;, go: `#/read/${kch.id}`, at: pick(&#x27;.family-read&#x27;), title: &#x27;Reading together&#x27;, text: `When you open one of ${cn}&#x27;s books, you can mark a chapter as read together, or record yourself reading it for ${cn} to listen to at bedtime.` },
-        child &amp;&amp; { part: &#x27;Your family&#x27;, go: &#x27;#/family&#x27;, at: pick(&#x27;form[data-form=add-child]&#x27;), title: &#x27;Another child?&#x27;, text: &#x27;Add brothers and sisters here; each gets their own account and settings.&#x27; },
+        child &amp;&amp; { part: &#x27;Back to your family&#x27;, go: &#x27;#/family&#x27;, at: pick(&#x27;form[data-form=add-child]&#x27;), title: &#x27;Back on your Family page&#x27;, text: &quot;That&#x27;s what your children see. Back here, you can add brothers and sisters; each gets their own account and settings.&quot; },
         { part: &#x27;All done&#x27;, text: &#x27;That was the tour. You can take it again any time from your account menu.&#x27;, end: true },
       ];
     } else if (S.mode() === &#x27;author&#x27;) {
@@ -6293,12 +6307,14 @@ ${piled.length ? `&lt;section&gt;&lt;h2&gt;Most piled in this group&lt;/h2&gt;&l
     if (!tour.steps[i]?.end &amp;&amp; i &gt; 0) tourSave(tour.uid, { kind: tour.kind, i, at: Date.now() });
     else if (!tour.steps[i]?.end) tourSave(tour.uid, { kind: tour.kind, i: 0, at: Date.now() });
     tour = null;
+    document.body.classList.remove(&#x27;tour-active&#x27;, &#x27;tour-moving&#x27;);
     document.getElementById(&#x27;tour&#x27;)?.remove();
     document.querySelectorAll(&#x27;.tour-target&#x27;).forEach((el) =&gt; el.classList.remove(&#x27;tour-target&#x27;));
     drawTourPill();
     if (!quiet) toast(&#x27;Tour paused. Carry on any time from the button at the bottom of the screen or your account menu.&#x27;);
   }
   function endTour(offer) {
+    document.body.classList.remove(&#x27;tour-active&#x27;, &#x27;tour-moving&#x27;);
     if (tour) tourSave(tour.uid, null);
     tour = null;
     document.getElementById(&#x27;tour&#x27;)?.remove();
@@ -6323,10 +6339,21 @@ ${piled.length ? `&lt;section&gt;&lt;h2&gt;Most piled in this group&lt;/h2&gt;&l
     delete tour.resumeAt;
     const st = tour.steps[tour.i];
     if (st.go &amp;&amp; location.hash !== st.go) {
-      location.hash = st.go; // the page renders; then we come back here
-      setTimeout(showStep, 220);
+      // fade out, change page (the colours ease across), fade back in
+      const calm = matchMedia(&#x27;(prefers-reduced-motion: reduce)&#x27;).matches;
+      document.body.classList.add(&#x27;tour-active&#x27;, &#x27;tour-moving&#x27;, &#x27;tour-easing&#x27;);
+      clearTimeout(showStep.ease);
+      showStep.ease = setTimeout(() =&gt; document.body.classList.remove(&#x27;tour-easing&#x27;), calm ? 0 : 1300);
+      setTimeout(() =&gt; {
+        location.hash = st.go; // the page renders
+        setTimeout(() =&gt; {
+          document.body.classList.remove(&#x27;tour-moving&#x27;);
+          showStep();
+        }, calm ? 60 : 320);
+      }, calm ? 0 : 260);
       return;
     }
+    document.body.classList.add(&#x27;tour-active&#x27;);
     const root = tourRoot();
     document.querySelectorAll(&#x27;.tour-target&#x27;).forEach((el) =&gt; el.classList.remove(&#x27;tour-target&#x27;));
     const el = st.at?.();

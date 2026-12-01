@@ -139,7 +139,7 @@
   }
 
   // Bump with each release (and in index.html) so browsers fetch new covers, styles and scripts.
-  const ASSET_V = '20261201-2';
+  const ASSET_V = '20261201-3';
   const asset = (src) => (src && src.startsWith('img/') ? `${src}${src.includes('?') ? '&' : '?'}v=${ASSET_V}` : src);
   function cover(b, size = '') {
     const author = S.user(b.authorId);
@@ -2201,9 +2201,10 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
         child && { part: 'You decide', at: pick('.family input[name=approveFriends]'), title: 'New friends', text: `Keep this on and you approve every new friend before they can see what ${cn} reads.` },
         child && { part: 'You decide', at: pick('.family input[name=helperOn]'), title: 'Book friends', text: `An AI book friend lets ${cn} chat with a character from their books. It's off until you switch it on. It is gentle, spoiler-free and asks for no personal details, and you can read every chat.` },
         child && { part: 'You decide', at: pick('.family form[data-form=join-class]'), title: 'School classes', text: "If a teacher gives you a class code, join here. Children can't join a class on their own." },
+        { part: 'What they see', go: '#/family', title: "Over to the children's side", text: `Next, the side of Bookpile ${child ? cn : 'your children'} use${child ? 's' : ''}. It looks different on purpose: brighter colours and friendlier type, made for young readers. I'll take you there now, and bring you back afterwards.` },
         { part: 'What they see', at: navSel('#/kids'), go: '#/kids', title: "The children's section", text: "This is the side your children see. Every book here is checked by the Bookpile team first, and books for their age band come first." },
         kch && { part: 'Reading together', go: `#/read/${kch.id}`, at: pick('.family-read'), title: 'Reading together', text: `When you open one of ${cn}'s books, you can mark a chapter as read together, or record yourself reading it for ${cn} to listen to at bedtime.` },
-        child && { part: 'Your family', go: '#/family', at: pick('form[data-form=add-child]'), title: 'Another child?', text: 'Add brothers and sisters here; each gets their own account and settings.' },
+        child && { part: 'Back to your family', go: '#/family', at: pick('form[data-form=add-child]'), title: 'Back on your Family page', text: "That's what your children see. Back here, you can add brothers and sisters; each gets their own account and settings." },
         { part: 'All done', text: 'That was the tour. You can take it again any time from your account menu.', end: true },
       ];
     } else if (S.mode() === 'author') {
@@ -2311,12 +2312,14 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
     if (!tour.steps[i]?.end && i > 0) tourSave(tour.uid, { kind: tour.kind, i, at: Date.now() });
     else if (!tour.steps[i]?.end) tourSave(tour.uid, { kind: tour.kind, i: 0, at: Date.now() });
     tour = null;
+    document.body.classList.remove('tour-active', 'tour-moving');
     document.getElementById('tour')?.remove();
     document.querySelectorAll('.tour-target').forEach((el) => el.classList.remove('tour-target'));
     drawTourPill();
     if (!quiet) toast('Tour paused. Carry on any time from the button at the bottom of the screen or your account menu.');
   }
   function endTour(offer) {
+    document.body.classList.remove('tour-active', 'tour-moving');
     if (tour) tourSave(tour.uid, null);
     tour = null;
     document.getElementById('tour')?.remove();
@@ -2341,10 +2344,21 @@ ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${
     delete tour.resumeAt;
     const st = tour.steps[tour.i];
     if (st.go && location.hash !== st.go) {
-      location.hash = st.go; // the page renders; then we come back here
-      setTimeout(showStep, 220);
+      // fade out, change page (the colours ease across), fade back in
+      const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      document.body.classList.add('tour-active', 'tour-moving', 'tour-easing');
+      clearTimeout(showStep.ease);
+      showStep.ease = setTimeout(() => document.body.classList.remove('tour-easing'), calm ? 0 : 1300);
+      setTimeout(() => {
+        location.hash = st.go; // the page renders
+        setTimeout(() => {
+          document.body.classList.remove('tour-moving');
+          showStep();
+        }, calm ? 60 : 320);
+      }, calm ? 0 : 260);
       return;
     }
+    document.body.classList.add('tour-active');
     const root = tourRoot();
     document.querySelectorAll('.tour-target').forEach((el) => el.classList.remove('tour-target'));
     const el = st.at?.();
