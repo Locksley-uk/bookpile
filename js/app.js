@@ -48,7 +48,20 @@
 
   // ---------- components ----------
   const initials = (name) => name.replace(/^Dr\.?\s+/i, '').split(/[\s.]+/).filter(Boolean).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
-  const avatar = (u, size = '') => `<span class="avatar ${size}" style="--c:${esc(u.color)}" aria-hidden="true">${esc(initials(u.name))}</span>`;
+  function avatar(u, size = '') {
+    const pic = u.avatar && Thumbs.avatar(u.avatar);
+    return `<span class="avatar ${size}${pic ? ' has-pic' : ''}" style="--c:${esc(u.color)}" aria-hidden="true">${esc(initials(u.name))}${pic ? `<img src="${pic.src}" alt="" loading="lazy">` : ''}</span>`;
+  }
+  function groupPic(g, size = '') {
+    const pic = g.picture && Thumbs.groupPicture(g.picture);
+    return `<span class="group-pic ${size}" aria-hidden="true">${pic ? `<img src="${pic.src}" alt="" loading="lazy">` : esc(initials(g.name))}</span>`;
+  }
+  /** A grid of round pictures to choose from, as radio buttons. */
+  function picturePicker(name, items, current, allowNone = true) {
+    return `<div class="pic-picker" role="radiogroup">${allowNone ? `<label class="pic-opt none" title="No picture"><input type="radio" name="${name}" value="" ${!current ? 'checked' : ''}><span>None</span></label>` : ''}${items
+      .map((t) => `<label class="pic-opt" title="${esc(t.label)}"><input type="radio" name="${name}" value="${t.id}" ${current === t.id ? 'checked' : ''}><img src="${t.src}" alt="${esc(t.label)}" loading="lazy"></label>`)
+      .join('')}</div>`;
+  }
   function personLink(viewer, u, withAvatar = true) {
     const inner = `${withAvatar ? avatar(u, 'sm') : ''}<span>${esc(u.name)}</span>`;
     return S.canViewProfile(viewer, u) ? `<a class="person" href="#/profile/${u.id}">${inner}</a>` : `<span class="person">${inner}</span>`;
@@ -439,12 +452,23 @@
           <section><h2>Ratings</h2>${ratings.length ? `<ul class="ratings">${ratings.map((x) => `<li><span class="stars">${'★'.repeat(x.n)}<span class="off">${'★'.repeat(5 - x.n)}</span></span> <a href="${x.kind === 'book' ? `#/book/${x.b.id}` : `#/read/${x.id}`}">${esc(x.kind === 'book' ? x.b.title : `${S.chapter(x.id).title}`)}</a>${x.kind === 'chapter' ? ` <span class="muted small">chapter of ${esc(x.b.title)}</span>` : ''}</li>`).join('')}</ul>` : empty('No ratings yet.')}</section>
         </div>
         <aside>
+          ${badgePanel(t, own)}
           ${kids.length ? `<section class="panel soft"><h2>Your children</h2><ul class="people">${kids.map((c) => `<li>${personLink(u, c)}<span class="muted small">${S.lib(c.id).reading.length} reading</span></li>`).join('')}</ul><p class="muted small">Approve their book requests in your <a href="#/inbox">inbox</a>.</p></section>` : ''}
           <section class="panel"><h2>Friends</h2>${friends.length ? `<ul class="people">${friends.map((f) => `<li>${personLink(u, f)}</li>`).join('')}</ul>` : empty('No friends yet.')}</section>
           ${groups.length ? `<section class="panel"><h2>${own ? 'Groups' : 'Groups you share'}</h2><ul class="plain">${groups.map((g) => `<li><a href="#/group/${g.id}">${esc(g.name)}</a> <span class="muted small">${plural(g.members.length, 'member')}</span></li>`).join('')}</ul></section>` : ''}
           ${own ? `<section class="panel"><h2>Share your profile</h2><p class="muted small">Friends can find you as <b>@${esc(t.handle)}</b>.</p></section>` : ''}
         </aside>
       </div>`;
+  }
+
+  function badgePanel(t, own) {
+    const all = S.badgesFor(t.id);
+    const earned = all.filter((b) => b.earned);
+    const next = own ? all.filter((b) => !b.earned && (b.id !== 'top-contributor' || t.isAuthor)) : [];
+    return `<section class="panel"><h2>Badges</h2>
+      ${earned.length ? `<ul class="badges">${earned.map((b) => `<li title="${esc(b.how)}"><img src="${b.src}" alt=""><span><b>${esc(b.label)}</b><small>${esc(b.how)}</small></span></li>`).join('')}</ul>` : empty(own ? 'Read, rate and recommend books to earn badges.' : 'No badges yet.')}
+      ${next.length ? `<details class="badges-next"><summary>${plural(next.length, 'badge')} still to earn</summary><ul class="badges locked">${next.map((b) => `<li><img src="${b.src}" alt=""><span><b>${esc(b.label)}</b><small>${esc(b.how)}</small></span></li>`).join('')}</ul></details>` : ''}
+    </section>`;
   }
 
   // ---------- friends ----------
@@ -493,7 +517,7 @@
       <div class="cols">
         <div>
           <section><div class="section-head"><h2>Groups</h2><button class="btn small" data-action="new-group">New group</button></div>
-            ${groups.length ? `<ul class="groups">${groups.map((g) => `<li><a href="#/group/${g.id}"><b>${esc(g.name)}</b></a><span class="avatars">${g.members.map(S.user).filter(Boolean).map((m) => avatar(m, 'sm')).join('')}</span><span class="muted small">${plural(g.members.length, 'member')}</span></li>`).join('')}</ul>` : empty('Start a group to share reading with a few friends, like a book club.')}
+            ${groups.length ? `<ul class="groups">${groups.map((g) => `<li>${groupPic(g, 'sm')}<a href="#/group/${g.id}"><b>${esc(g.name)}</b></a><span class="avatars">${g.members.map(S.user).filter(Boolean).map((m) => avatar(m, 'sm')).join('')}</span><span class="muted small">${plural(g.members.length, 'member')}</span></li>`).join('')}</ul>` : empty('Start a group to share reading with a few friends, like a book club.')}
           </section>
           <section><h2>Recent activity</h2>${feed.length ? `<ul class="feed">${feed.join('')}</ul>` : empty('No activity yet.')}</section>
         </div>
@@ -532,8 +556,8 @@
     const addable = S.friendsOf(u.id).filter((f) => S.canConnect(u, f) && !g.members.includes(f.id));
     const feed = S.activityOf(g.members, 20).map((a) => activityLine(u, a)).filter(Boolean);
     return `<p class="eyebrow"><a href="#/friends">Friends</a> · Group</p>
-      <div class="section-head"><h1>${esc(g.name)}</h1>
-        <span class="actions">${owner ? `<button class="btn ghost small" data-action="rename-group" data-id="${g.id}">Rename</button><button class="btn ghost small danger" data-action="delete-group" data-id="${g.id}">Delete group</button>` : `<button class="btn ghost small" data-action="leave-group" data-id="${g.id}">Leave group</button>`}</span></div>
+      <div class="section-head"><span class="group-title">${groupPic(g, 'lg')}<h1>${esc(g.name)}</h1></span>
+        <span class="actions">${owner ? `<button class="btn ghost small" data-action="group-picture" data-id="${g.id}">Change picture</button><button class="btn ghost small" data-action="rename-group" data-id="${g.id}">Rename</button><button class="btn ghost small danger" data-action="delete-group" data-id="${g.id}">Delete group</button>` : `<button class="btn ghost small" data-action="leave-group" data-id="${g.id}">Leave group</button>`}</span></div>
       <p class="muted">${plural(members.length, 'member')} · started by ${esc(S.user(g.ownerId)?.name || '')}</p>
       ${piled.length ? `<section><h2>Most piled in this group</h2><div class="grid">${piled.map(([bid, n]) => bookCard(S.book(bid), `<span class="pill">${n} in pile</span>`)).join('')}</div></section>` : ''}
       <section><h2>Members' reading and book piles</h2><div class="friend-grid">${members
@@ -787,10 +811,11 @@
     const fr = S.friendsOf(u.id).filter((f) => S.canConnect(u, f));
     openModal(
       `<h2>New group</h2><form class="form"><label>Group name<input name="name" required maxlength="60" placeholder="e.g. Thursday Book Club" autofocus></label>
+      <fieldset><legend>Picture</legend>${picturePicker('picture', Thumbs.groupPictures, Thumbs.groupPictures[0].id)}</fieldset>
       <fieldset><legend>Add friends</legend>${fr.length ? `<ul class="check-list">${fr.map((f) => `<li><label class="radio"><input type="checkbox" name="m" value="${f.id}"> ${avatar(f, 'sm')} ${esc(f.name)}</label></li>`).join('')}</ul>` : '<p class="muted small">Add friends first, or start the group and add them later.</p>'}</fieldset>
       <div class="actions"><button class="btn">Create group</button><button type="button" class="btn ghost" data-action="close-modal">Cancel</button></div></form>`,
       (fd) => {
-        const id = S.createGroup(fd.get('name'), fd.getAll('m'));
+        const id = S.createGroup(fd.get('name'), fd.getAll('m'), fd.get('picture'));
         location.hash = `#/group/${id}`;
       }
     );
@@ -801,8 +826,9 @@
     openModal(
       `<h2>Edit profile</h2><form class="form"><label>Name<input name="name" required maxlength="40" value="${esc(u.name)}"></label>
       <label>Bio<textarea name="bio" rows="3" maxlength="200">${esc(u.bio)}</textarea></label>
+      <fieldset><legend>Profile picture</legend>${S.isChild(u) ? '<p class="muted small">Pick a picture for your page.</p>' : ''}${picturePicker('avatar', S.avatarChoices(u), u.avatar)}</fieldset>
       <div class="actions"><button class="btn">Save</button><button type="button" class="btn ghost" data-action="close-modal">Cancel</button></div></form>`,
-      (fd) => S.updateProfile({ name: fd.get('name'), bio: fd.get('bio') })
+      (fd) => S.updateProfile({ name: fd.get('name'), bio: fd.get('bio'), avatar: fd.get('avatar') })
     );
   }
 
@@ -910,6 +936,13 @@
         S.removeFromGroup(d.id, S.me().id);
         location.hash = '#/friends';
       }
+    },
+    'group-picture': (d) => {
+      const g = S.group(d.id);
+      openModal(
+        `<h2>Group picture</h2><form class="form">${picturePicker('picture', Thumbs.groupPictures, g.picture)}<div class="actions"><button class="btn">Save picture</button><button type="button" class="btn ghost" data-action="close-modal">Cancel</button></div></form>`,
+        (fd) => S.setGroupPicture(d.id, fd.get('picture'))
+      );
     },
     'rename-group': (d) => {
       const name = prompt('New name for the group', S.group(d.id).name);

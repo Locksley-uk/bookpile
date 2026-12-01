@@ -279,12 +279,12 @@ const Store = (() => {
   // ---------- groups ----------
   const group = (id) => s.groups.find((g) => g.id === id);
   const groupsOf = (userId) => s.groups.filter((g) => g.members.includes(userId));
-  function createGroup(name, memberIds) {
+  function createGroup(name, memberIds, picture) {
     const u = me();
     name = String(name || '').trim();
     if (!name) fail('Give the group a name.');
     const members = [u.id, ...memberIds.filter((m) => u.friends.includes(m) && canConnect(u, user(m)))];
-    const g = { id: uid('g'), name: name.slice(0, 60), ownerId: u.id, members: [...new Set(members)], createdAt: now() };
+    const g = { id: uid('g'), name: name.slice(0, 60), ownerId: u.id, picture: Thumbs.groupPicture(picture) ? picture : null, members: [...new Set(members)], createdAt: now() };
     s.groups.unshift(g);
     log(u.id, 'group', { groupId: g.id });
     commit();
@@ -317,11 +317,41 @@ const Store = (() => {
     if (name) g.name = name.slice(0, 60);
     commit();
   }
+  function setGroupPicture(gid, picture) {
+    const g = group(gid);
+    if (!g || g.ownerId !== me().id) fail('Only the group owner can change the picture.');
+    if (picture && !Thumbs.groupPicture(picture)) fail('Choose one of the pictures shown.');
+    g.picture = picture || null;
+    commit();
+  }
   function deleteGroup(gid) {
     const g = group(gid);
     if (!g || g.ownerId !== me().id) fail('Only the group owner can delete it.');
     s.groups = s.groups.filter((x) => x !== g);
     commit();
+  }
+
+  // ---------- badges ----------
+  function statsFor(userId) {
+    const l = lib(userId);
+    const r = Object.values(s.ratings[userId] || {});
+    return {
+      owned: l.books.length + l.chapters.length,
+      reading: l.reading.length,
+      pile: l.pile.length,
+      finished: l.finished.length,
+      ratings: r.length,
+      fives: r.filter((n) => n === 5).length,
+      recommended: s.recommendations.filter((x) => x.from === userId).length,
+      friends: (user(userId)?.friends || []).length,
+      groups: groupsOf(userId).length,
+      published: Object.values(s.books).filter((b) => b.authorId === userId && b.published).length,
+    };
+  }
+  /** Every badge, each marked earned or not for this person. */
+  function badgesFor(userId) {
+    const st = statsFor(userId);
+    return Thumbs.badges.map((b) => ({ ...b, earned: !!b.test(st) }));
   }
 
   // ---------- accounts ----------
@@ -345,8 +375,14 @@ const Store = (() => {
     commit();
     return u.id;
   }
-  function updateProfile({ name, bio }) {
+  /** Profile pictures this person may choose; young readers get a child-friendly set. */
+  const avatarChoices = (u) => Thumbs.avatars.filter((a) => !isChild(u) || a.kids);
+  function updateProfile({ name, bio, avatar }) {
     const u = me();
+    if (avatar !== undefined) {
+      if (avatar && !avatarChoices(u).some((a) => a.id === avatar)) fail('Choose one of the pictures shown.');
+      u.avatar = avatar || null;
+    }
     if (name !== undefined && String(name).trim()) u.name = String(name).trim().slice(0, 40);
     if (bio !== undefined) u.bio = String(bio).slice(0, 200);
     commit();
@@ -528,7 +564,7 @@ const Store = (() => {
     recommend, inbox, sent, markRead, unreadCount,
     friendStatus, sendFriendRequest, respondFriendRequest, cancelFriendRequest, unfriend, incomingRequests, outgoingRequests, discoverPeople,
     group, groupsOf, createGroup, addToGroup, removeFromGroup, renameGroup, deleteGroup,
-    switchUser, createUser, updateProfile,
+    switchUser, createUser, updateProfile, avatarChoices, setGroupPicture, badgesFor,
     becomeAuthor, createBook, updateBook, deleteBook, addChapter, addChapters, updateChapter, deleteChapter, moveChapter, booksBy, authorStats, salesOfBook,
     splitManuscript, SHELVES,
   };

@@ -7,6 +7,7 @@ const os = require('node:os');
 
 const mem = {};
 global.localStorage = { getItem: (k) => mem[k] ?? null, setItem: (k, v) => (mem[k] = String(v)), removeItem: (k) => delete mem[k] };
+global.Thumbs = require('../js/thumbs.js');
 global.Seed = require('../js/seed.js');
 const Store = require('../js/store.js');
 const Epub = require('../js/epub.js');
@@ -150,4 +151,42 @@ test('EPUB output is a valid zip with mimetype first and stored', async () => {
   const out = path.join(os.tmpdir(), 'bookpile-test.epub');
   fs.writeFileSync(out, buf);
   if (process.env.EPUB_OUT) fs.copyFileSync(out, process.env.EPUB_OUT);
+});
+
+test('profile pictures: young readers can only pick child-friendly ones', () => {
+  fresh('u_leo');
+  const choices = Store.avatarChoices(Store.me());
+  assert.ok(choices.length > 10 && choices.every((a) => a.kids));
+  assert.throws(() => Store.updateProfile({ avatar: 'vampire' }));
+  Store.updateProfile({ avatar: 'dragon' });
+  assert.strictEqual(Store.me().avatar, 'dragon');
+  Store.switchUser('u_maya');
+  Store.updateProfile({ avatar: 'vampire' });
+  assert.strictEqual(Store.me().avatar, 'vampire');
+  assert.throws(() => Store.updateProfile({ avatar: 'not-a-picture' }));
+});
+
+test('badges follow activity', () => {
+  fresh('u_tom');
+  const earned = () => Store.badgesFor('u_tom').filter((b) => b.earned).map((b) => b.id);
+  assert.ok(!earned().includes('recommender'));
+  Store.recommend(['u_maya'], 'book', 'b_fog', '');
+  assert.ok(earned().includes('recommender'));
+  assert.ok(!earned().includes('top-contributor'));
+  Store.becomeAuthor();
+  const id = Store.createBook({ title: 'Night Shift' });
+  Store.addChapter(id, { content: 'Text' });
+  Store.updateBook(id, { published: true });
+  assert.ok(earned().includes('top-contributor'));
+});
+
+test('group pictures', () => {
+  fresh('u_maya');
+  const gid = Store.createGroup('Pics', ['u_tom'], 'galaxy');
+  assert.strictEqual(Store.group(gid).picture, 'galaxy');
+  Store.setGroupPicture(gid, 'wave');
+  assert.strictEqual(Store.group(gid).picture, 'wave');
+  assert.throws(() => Store.setGroupPicture(gid, 'nope'));
+  Store.switchUser('u_tom');
+  assert.throws(() => Store.setGroupPicture(gid, 'galaxy'));
 });

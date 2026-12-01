@@ -375,3 +375,28 @@ label.radio input { width: auto; }
 .panel .search { display: block; margin-bottom: 12px; }
 .cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
 .cover.has-image { background: var(--c); }
+
+/* profile pictures, group pictures, badges */
+.avatar { position: relative; overflow: hidden; }
+.avatar.has-pic { background: var(--soft); color: transparent; }
+.avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.group-pic { width: 40px; height: 40px; border-radius: 50%; overflow: hidden; display: inline-grid; place-items: center; flex-shrink: 0; background: var(--soft); color: var(--muted); font-weight: 700; font-size: 0.8rem; }
+.group-pic img { width: 100%; height: 100%; object-fit: cover; }
+.group-pic.lg { width: 64px; height: 64px; }
+.group-title { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.pic-picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: 8px; max-height: 260px; overflow-y: auto; padding: 4px; }
+.pic-opt { position: relative; display: block; cursor: pointer; border-radius: 50%; aspect-ratio: 1; max-width: 100%; }
+.form .pic-opt { display: block; }
+.pic-opt input { position: absolute; opacity: 0; inset: 0; cursor: pointer; }
+.pic-opt img { width: 100%; height: 100%; display: block; border-radius: 50%; }
+.pic-opt.none span { width: 100%; height: 100%; display: grid; place-items: center; border-radius: 50%; border: 1px dashed var(--line); font-size: 0.72rem; font-weight: 500; color: var(--muted); }
+.pic-opt:has(input:checked) { outline: 3px solid var(--accent); outline-offset: 2px; }
+.pic-opt:has(input:focus-visible) { outline: 3px solid var(--link); outline-offset: 2px; }
+.badges { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; }
+.badges li { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.badges img { width: 44px; height: 44px; flex-shrink: 0; }
+.badges span { display: flex; flex-direction: column; line-height: 1.2; min-width: 0; font-size: 0.85rem; }
+.badges small { color: var(--muted); font-size: 0.75rem; }
+.badges.locked img { filter: grayscale(1); opacity: 0.45; }
+.badges-next ul { margin-top: 10px; }
+.cols > div > section { margin-bottom: 28px; }

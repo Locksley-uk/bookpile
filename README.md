@@ -54,6 +54,7 @@ Adults can browse the children's section from the **Children's** tab.
 | `index.html` | Page shell |
 | `css/styles.css` | Styles, including the separate children's theme and dark mode |
 | `js/seed.js` | Demo people, books and activity |
+| `js/thumbs.js` | Catalogue of profile pictures, badges and group pictures |
 | `js/store.js` | State, saving to `localStorage`, rules and actions |
 | `js/epub.js` | EPUB and plain-text file builder, with a small zip writer |
 | `js/app.js` | Routing, pages, modals and event handling |
@@ -63,13 +64,25 @@ Adults can browse the children's section from the **Children's** tab.
 
 ## Book covers
 
-Each adult book shows the cover image at `img/covers/<book id>.jpg`, for example `img/covers/b_fog.jpg`. Until that file exists, the site draws a plain coloured cover with the title instead. The covers come from one sheet of 65 covers, `img/cover-sheet.webp` (5 rows by 13 columns). Each book's position on the sheet is its `grid` value in `js/seed.js`. To cut them out (needs Python with Pillow):
+Each adult book shows the cover image at `img/covers/<book id>.jpg`, for example `img/covers/b_fog.jpg`. Until that file exists, the site draws a plain coloured cover with the title instead. The covers come from one sheet of 65 covers, `img/sheets/covers.webp` (5 rows by 13 columns). Each book's position on the sheet is its `grid` value in `js/seed.js`. To cut them out (needs Python with Pillow):
 
 ```bash
-python3 tools/crop_covers.py img/cover-sheet.webp
+python3 tools/crop_covers.py img/sheets/covers.webp
 ```
 
 The four children's books keep their drawn covers.
+
+## Profile pictures, badges and group pictures
+
+The round thumbnails come from three sheets in `img/sheets/`: `portraits.webp` (readers, characters and badges), `genre-icons.webp` (genre symbols and badges) and `photos.png` (scenic photos). `js/thumbs.js` lists every thumbnail and where it sits on its sheet. To cut them out (needs Python with Pillow):
+
+```bash
+python3 tools/crop_thumbnails.py
+```
+
+- **Profile pictures** (`img/avatars/`): 61 to choose from in **Edit profile**. Young readers are offered only the 32 marked as child-friendly, and the store refuses any other.
+- **Badges** (`img/badges/`): 11 badges earned from activity, such as Bookworm (finished 3 books), Top reviewer (rated 5 books or chapters) and Reading challenge (a book on every shelf). They show on each profile.
+- **Group pictures** (`img/groups/`): 21 photos that a group's owner can choose when creating the group or later.
 
 Run the tests with Node 18 or later:
 

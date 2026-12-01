@@ -6,7 +6,7 @@
    book's `grid` is its [row, column] in the original cover sheet, which
    tools/crop_covers.py uses to cut the covers out. */
 const Seed = (() => {
-  const VERSION = 4;
+  const VERSION = 5;
   const DAY = 86400000;
 
   const readers = [
@@ -47,6 +47,16 @@ const Seed = (() => {
     ['u_jones', 'B. Jones', '#d4a017', 'Comedian. Professional overthinker.'],
     ['u_gupta', 'Dr. R. Gupta', '#2b5fa0', 'Physicist and science writer.'],
   ];
+
+  // Default profile pictures (see js/thumbs.js). Authors get one that suits their genre.
+  const AVATARS = {
+    u_maya: 'reader-glasses', u_daniel: 'reader-train', u_priya: 'reader-laughing', u_tom: 'reader-student', u_ellen: 'reader-grandma',
+    u_rui: 'clockwork', u_hana: 'palette', u_leo: 'reader-child', u_zara: 'adventurer', u_sam: 'reader-headphones',
+    u_vance: 'spaceship', u_reed: 'griffin', u_cole: 'city', u_lee: 'rose', u_price: 'gothic-castle', u_blake: 'detective',
+    u_patel: 'brain', u_ramos: 'chef-hat', u_stone: 'manor', u_chen: 'pocket-watch', u_west: 'rebel', u_cruz: 'poetry-book',
+    u_khan: 'brave-adventurer', u_wilson: 'newspaper', u_ho: 'mentor', u_gallo: 'microphone', u_hart: 'map-magnifier',
+    u_fox: 'boom', u_wong: 'compass', u_bell: 'enchanted-forest', u_jones: 'jester', u_gupta: 'hard-scifi',
+  };
 
   const friendships = [
     ['u_maya', 'u_daniel'], ['u_maya', 'u_priya'], ['u_maya', 'u_tom'], ['u_daniel', 'u_priya'], ['u_priya', 'u_ellen'],
@@ -549,7 +559,7 @@ The curtains flapped. The hats flew off the hooks. The dandelions in the garden 
       ...authors.map(([id, name, color, bio]) => ({ id, name, handle: name.toLowerCase().replace(/^dr\.\s*/, '').replace(/[^a-z]/g, ''), type: 'adult', color, bio, isAuthor: true })),
     ];
     people.forEach((u, i) => {
-      s.users[u.id] = { isAuthor: false, parentId: null, ...u, friends: [], joined: now - (600 - i * 12) * DAY };
+      s.users[u.id] = { isAuthor: false, parentId: null, ...u, avatar: AVATARS[u.id] || null, friends: [], joined: now - (600 - i * 12) * DAY };
       s.library[u.id] = { books: [], chapters: [], reading: [], pile: [], finished: [] };
     });
     for (const [a, b] of friendships) {
@@ -630,9 +640,9 @@ The curtains flapped. The hats flew off the hooks. The dandelions in the garden 
     s.activity.sort((a, b) => b.at - a.at);
 
     s.groups.push(
-      { id: 'g_thursday', name: 'Thursday Book Club', ownerId: 'u_maya', members: ['u_maya', 'u_daniel', 'u_priya'], createdAt: now - 60 * DAY },
-      { id: 'g_scifi', name: 'Sci-fi Swap', ownerId: 'u_daniel', members: ['u_daniel', 'u_maya'], createdAt: now - 30 * DAY },
-      { id: 'g_dragons', name: 'Dragon Readers', ownerId: 'u_leo', members: ['u_leo', 'u_zara', 'u_sam'], createdAt: now - 10 * DAY }
+      { id: 'g_thursday', name: 'Thursday Book Club', ownerId: 'u_maya', picture: 'fireside', members: ['u_maya', 'u_daniel', 'u_priya'], createdAt: now - 60 * DAY },
+      { id: 'g_scifi', name: 'Sci-fi Swap', ownerId: 'u_daniel', picture: 'galaxy', members: ['u_daniel', 'u_maya'], createdAt: now - 30 * DAY },
+      { id: 'g_dragons', name: 'Dragon Readers', ownerId: 'u_leo', picture: 'aurora', members: ['u_leo', 'u_zara', 'u_sam'], createdAt: now - 10 * DAY }
     );
     return s;
   }
