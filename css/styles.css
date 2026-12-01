@@ -916,3 +916,31 @@ body.kids .login-mark { --moon: #f6b26b; --book: #ffffff; --star-c: #ffffff; }
 .fb-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .foot .linkish { margin-left: 4px; }
 @media (prefers-reduced-motion: reduce) { .fb-mood span[aria-hidden] { transition: none; } }
+
+/* tour: progress, pause and the resume chip */
+.tour-progress { height: 3px; border-radius: 2px; background: var(--line); margin: -2px 0 10px; overflow: hidden; }
+.tour-progress span { display: block; height: 100%; background: var(--accent); transition: width 0.25s ease; }
+.tour-actions .tour-skip { margin-right: auto; }
+#tour-pill { position: fixed; left: 16px; bottom: 20px; z-index: 45; display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 999px; background: var(--surface); border: 1px solid var(--accent); box-shadow: 0 8px 26px rgba(0, 0, 0, 0.35); }
+#tour-pill button { background: none; border: 0; color: var(--ink); font: inherit; cursor: pointer; border-radius: 999px; }
+.tour-pill-go { display: flex; align-items: center; gap: 8px; padding: 2px 10px 2px 2px; font-weight: 600; }
+.tour-pill-go small { display: block; font-weight: 400; color: var(--muted); font-size: 0.75rem; }
+.tour-pill-go > span:last-child { text-align: left; line-height: 1.2; }
+.tour-pill-go .logo { width: 30px; height: 30px; }
+.tour-pill-go .logo svg { width: 22px; height: 22px; }
+.tour-pill-x { width: 30px; height: 30px; color: var(--muted) !important; }
+#tour-pill button:hover { background: var(--bg); }
+body.reading #tour-pill { display: none; }
+@media (max-width: 760px) { #tour-pill { left: 12px; bottom: calc(84px + env(safe-area-inset-bottom, 0px)); } }
+@media (prefers-reduced-motion: reduce) { .tour-progress span { transition: none; } }
+
+/* feedback in the header; suggested questions in the helper chat */
+.fb-head { gap: 6px; }
+.fb-head .tab-icon { width: 17px; height: 17px; }
+.bar .me { display: flex; align-items: center; gap: 10px; }
+.cp-prompts { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+.cp-prompts .chip { text-align: left; font-size: 0.85rem; }
+@media (max-width: 760px) {
+  .fb-head { padding: 8px; min-width: 36px; justify-content: center; }
+  .fb-head span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+}

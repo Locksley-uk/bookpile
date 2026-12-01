@@ -19,6 +19,7 @@
 &lt;html lang=&quot;en-GB&quot;&gt;
 &lt;head&gt;
   &lt;base href=&quot;about:srcdoc&quot;&gt;
+  &lt;script&gt;try { if (!window.claude &amp;&amp; window.parent !== window &amp;&amp; window.parent.claude) window.claude = window.parent.claude; } catch (e) {}&lt;/script&gt;
   &lt;meta charset=&quot;utf-8&quot;&gt;
   &lt;meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1, viewport-fit=cover&quot;&gt;
   &lt;title&gt;Bookpile&lt;/title&gt;
@@ -951,6 +952,34 @@ body.kids .login-mark { --moon: #f6b26b; --book: #ffffff; --star-c: #ffffff; }
 .fb-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .foot .linkish { margin-left: 4px; }
 @media (prefers-reduced-motion: reduce) { .fb-mood span[aria-hidden] { transition: none; } }
+
+/* tour: progress, pause and the resume chip */
+.tour-progress { height: 3px; border-radius: 2px; background: var(--line); margin: -2px 0 10px; overflow: hidden; }
+.tour-progress span { display: block; height: 100%; background: var(--accent); transition: width 0.25s ease; }
+.tour-actions .tour-skip { margin-right: auto; }
+#tour-pill { position: fixed; left: 16px; bottom: 20px; z-index: 45; display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 999px; background: var(--surface); border: 1px solid var(--accent); box-shadow: 0 8px 26px rgba(0, 0, 0, 0.35); }
+#tour-pill button { background: none; border: 0; color: var(--ink); font: inherit; cursor: pointer; border-radius: 999px; }
+.tour-pill-go { display: flex; align-items: center; gap: 8px; padding: 2px 10px 2px 2px; font-weight: 600; }
+.tour-pill-go small { display: block; font-weight: 400; color: var(--muted); font-size: 0.75rem; }
+.tour-pill-go &gt; span:last-child { text-align: left; line-height: 1.2; }
+.tour-pill-go .logo { width: 30px; height: 30px; }
+.tour-pill-go .logo svg { width: 22px; height: 22px; }
+.tour-pill-x { width: 30px; height: 30px; color: var(--muted) !important; }
+#tour-pill button:hover { background: var(--bg); }
+body.reading #tour-pill { display: none; }
+@media (max-width: 760px) { #tour-pill { left: 12px; bottom: calc(84px + env(safe-area-inset-bottom, 0px)); } }
+@media (prefers-reduced-motion: reduce) { .tour-progress span { transition: none; } }
+
+/* feedback in the header; suggested questions in the helper chat */
+.fb-head { gap: 6px; }
+.fb-head .tab-icon { width: 17px; height: 17px; }
+.bar .me { display: flex; align-items: center; gap: 10px; }
+.cp-prompts { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+.cp-prompts .chip { text-align: left; font-size: 0.85rem; }
+@media (max-width: 760px) {
+  .fb-head { padding: 8px; min-width: 36px; justify-content: center; }
+  .fb-head span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+}
 
 &lt;/style&gt;
 &lt;/head&gt;
@@ -4008,6 +4037,7 @@ if (typeof module !== &#x27;undefined&#x27;) module.exports = Store;
     review: &#x27;&lt;path d=&quot;M6 4h9l3 3v13H6z&quot;/&gt;&lt;path d=&quot;M9 13l2 2 4-4&quot;/&gt;&#x27;,
     author: &#x27;&lt;path d=&quot;M4 20h4L19 9l-4-4L4 16z&quot;/&gt;&lt;path d=&quot;M13.5 6.5l4 4&quot;/&gt;&#x27;,
     &#x27;author/new&#x27;: &#x27;&lt;path d=&quot;M12 5v14M5 12h14&quot;/&gt;&#x27;,
+    feedback: &#x27;&lt;path d=&quot;M4 5h16v11H9l-5 4z&quot;/&gt;&lt;path d=&quot;M8 9.5h8M8 12.5h5&quot;/&gt;&#x27;,
     companion: &#x27;&lt;path d=&quot;M5 6.5h14v9H10l-4 3.5v-3.5H5z&quot;/&gt;&lt;path d=&quot;M15.5 3.2l.5 1.2 1.2.5-1.2.5-.5 1.2-.5-1.2-1.2-.5 1.2-.5z&quot;/&gt;&#x27;,
     profile: &#x27;&lt;circle cx=&quot;12&quot; cy=&quot;8.5&quot; r=&quot;3.5&quot;/&gt;&lt;path d=&quot;M5 20c.9-3.8 3.6-5.6 7-5.6s6.1 1.8 7 5.6&quot;/&gt;&#x27;,
   };
@@ -4038,13 +4068,14 @@ if (typeof module !== &#x27;undefined&#x27;) module.exports = Store;
       ui.drawer = { open: false, view: &#x27;list&#x27; };
       document.getElementById(&#x27;cp-drawer&#x27;)?.remove();
       document.body.classList.remove(&#x27;cp-on&#x27;);
-      if (tour) endTour(false);
+      if (tour) pauseTour(true);
+      document.getElementById(&#x27;tour-pill&#x27;)?.remove();
       if (RA.on) raStop();
       if (!/sign|wrong|match|PIN|email|password/i.test(toastEl.textContent)) { clearTimeout(toast.t); toastEl.className = &#x27;toast&#x27;; }
       document.body.classList.toggle(&#x27;kids&#x27;, ui.loginTab === &#x27;kid&#x27;);
       document.body.classList.remove(&#x27;child-account&#x27;);
       document.querySelector(&#x27;body &gt; .tabbar&#x27;)?.remove();
-      headerEl.innerHTML = `&lt;div class=&quot;bar&quot;&gt;&lt;a class=&quot;brand&quot; href=&quot;#/&quot;&gt;&lt;span class=&quot;logo&quot; aria-hidden=&quot;true&quot;&gt;&lt;svg viewBox=&quot;0 0 64 64&quot;&gt;&lt;use href=&quot;#mark&quot;/&gt;&lt;/svg&gt;&lt;/span&gt;Bookpile&lt;/a&gt;&lt;/div&gt;`;
+      headerEl.innerHTML = `&lt;div class=&quot;bar&quot;&gt;&lt;a class=&quot;brand&quot; href=&quot;#/&quot;&gt;&lt;span class=&quot;logo&quot; aria-hidden=&quot;true&quot;&gt;&lt;svg viewBox=&quot;0 0 64 64&quot;&gt;&lt;use href=&quot;#mark&quot;/&gt;&lt;/svg&gt;&lt;/span&gt;Bookpile&lt;/a&gt;&lt;div class=&quot;me&quot;&gt;&lt;button type=&quot;button&quot; class=&quot;btn small ghost fb-head&quot; data-action=&quot;feedback&quot; aria-label=&quot;Send feedback&quot;&gt;${icon(&#x27;feedback&#x27;)}&lt;span&gt;Feedback&lt;/span&gt;&lt;/button&gt;&lt;/div&gt;&lt;/div&gt;`;
       main.innerHTML = loginPage();
       document.title = &#x27;Sign in · Bookpile&#x27;;
       main.querySelector(&#x27;[autofocus]&#x27;)?.focus();
@@ -4109,6 +4140,7 @@ if (typeof module !== &#x27;undefined&#x27;) module.exports = Store;
     raAfterRender(page, a);
     drawHelper();
     if (tour) requestAnimationFrame(placeTour);
+    else drawTourPill();
     const title = main.querySelector(&#x27;h1&#x27;)?.textContent;
     document.title = title ? `${title} · Bookpile` : &#x27;Bookpile&#x27;;
   }
@@ -4134,6 +4166,7 @@ if (typeof module !== &#x27;undefined&#x27;) module.exports = Store;
       &lt;a class=&quot;brand&quot; href=&quot;#/&quot;&gt;&lt;span class=&quot;logo&quot; aria-hidden=&quot;true&quot;&gt;&lt;svg viewBox=&quot;0 0 64 64&quot;&gt;&lt;use href=&quot;#mark&quot;/&gt;&lt;/svg&gt;&lt;/span&gt;Bookpile${child || kids ? &#x27;&lt;em&gt;Kids&lt;/em&gt;&#x27; : &#x27;&#x27;}&lt;/a&gt;
       &lt;nav aria-label=&quot;Main&quot;&gt;${nav}&lt;/nav&gt;
       &lt;div class=&quot;me&quot;&gt;
+        &lt;button type=&quot;button&quot; class=&quot;btn small ghost fb-head&quot; data-action=&quot;feedback&quot; aria-label=&quot;Send feedback&quot;&gt;${icon(&#x27;feedback&#x27;)}&lt;span&gt;Feedback&lt;/span&gt;&lt;/button&gt;
         ${child &amp;&amp; u.allowance ? `&lt;span class=&quot;pill pocket&quot; title=&quot;Pocket money left this month&quot;&gt;${pounds(S.allowanceLeft(u.id))} left&lt;/span&gt;` : &#x27;&#x27;}
         &lt;details class=&quot;account-menu&quot;&gt;
           &lt;summary class=&quot;me-link&quot; aria-label=&quot;Your account&quot;&gt;${avatar(u, &#x27;sm&#x27;)}&lt;span class=&quot;me-name&quot;&gt;${esc(u.name)}&lt;/span&gt;&lt;/summary&gt;
@@ -4143,7 +4176,8 @@ if (typeof module !== &#x27;undefined&#x27;) module.exports = Store;
             ${!child &amp;&amp; u.isAuthor ? `&lt;button data-action=&quot;mode&quot; data-mode=&quot;${writing ? &#x27;reader&#x27; : &#x27;author&#x27;}&quot; role=&quot;menuitem&quot;&gt;${writing ? &#x27;Switch to reading&#x27; : &#x27;Switch to writing&#x27;}&lt;/button&gt;` : &#x27;&#x27;}
             ${!child &amp;&amp; !u.isAuthor &amp;&amp; !S.isAdmin(u) ? &#x27;&lt;a href=&quot;#/author&quot; role=&quot;menuitem&quot;&gt;Publish your writing&lt;/a&gt;&#x27; : &#x27;&#x27;}
             ${!child &amp;&amp; S.childrenOf(u.id).length ? &#x27;&lt;a href=&quot;#/family&quot; role=&quot;menuitem&quot;&gt;Family&lt;/a&gt;&#x27; : &#x27;&#x27;}
-            &lt;button type=&quot;button&quot; role=&quot;menuitem&quot; data-action=&quot;tour&quot;&gt;Take the tour&lt;/button&gt;
+            ${tourSaved(u.id) ? &#x27;&lt;button type=&quot;button&quot; role=&quot;menuitem&quot; data-action=&quot;tour-resume&quot;&gt;Resume the tour&lt;/button&gt;&#x27; : &#x27;&#x27;}
+            &lt;button type=&quot;button&quot; role=&quot;menuitem&quot; data-action=&quot;tour&quot;&gt;${tourSaved(u.id) ? &#x27;Start the tour again&#x27; : &#x27;Take the tour&#x27;}&lt;/button&gt;
             &lt;button type=&quot;button&quot; role=&quot;menuitem&quot; data-action=&quot;feedback&quot;&gt;Send feedback&lt;/button&gt;
             ${fbCanReadAll(u) ? &#x27;&lt;a href=&quot;#/feedback&quot; role=&quot;menuitem&quot;&gt;Feedback inbox&lt;/a&gt;&#x27; : &#x27;&#x27;}
             ${!child &amp;&amp; S.childrenOf(u.id).length ? &#x27;&lt;button type=&quot;button&quot; role=&quot;menuitem&quot; data-action=&quot;tour&quot; data-kind=&quot;parent&quot;&gt;Tour of the family features&lt;/button&gt;&#x27; : &#x27;&#x27;}
@@ -5423,7 +5457,7 @@ ${piled.length ? `&lt;section&gt;&lt;h2&gt;Most piled in this group&lt;/h2&gt;&l
     .then((f) =&gt; {
       sampleFn = f || null;
       sampleReady = true;
-      if (parse().parts[0] === &#x27;companion&#x27;) render();
+      if (S.signedIn()) render(); // the chat box and &quot;Say hello&quot; switch on, in the page and the side panel
     });
   const chat = { busy: false, ctl: null, id: null, text: &#x27;&#x27;, error: &#x27;&#x27; };
   const helperName = (u) =&gt; (S.isChild(u) ? &#x27;book friend&#x27; : &#x27;companion&#x27;);
@@ -5573,9 +5607,10 @@ ${piled.length ? `&lt;section&gt;&lt;h2&gt;Most piled in this group&lt;/h2&gt;&l
         ${!busy &amp;&amp; chat.error &amp;&amp; chat.id === c.id ? `&lt;li class=&quot;msg sys&quot;&gt;&lt;p class=&quot;note&quot;&gt;${esc(chat.error)}&lt;/p&gt;&lt;/li&gt;` : &#x27;&#x27;}
         ${!msgs.length &amp;&amp; !busy &amp;&amp; !(chat.error &amp;&amp; chat.id === c.id) ? `&lt;li class=&quot;msg sys&quot;&gt;&lt;p class=&quot;muted&quot;&gt;${own &amp;&amp; sampleFn ? `&lt;button class=&quot;btn small&quot; data-action=&quot;cp-hello&quot; data-id=&quot;${c.id}&quot;&gt;Say hello to ${esc(c.character)}&lt;/button&gt;` : &#x27;No messages yet.&#x27;}&lt;/p&gt;&lt;/li&gt;` : &#x27;&#x27;}
       &lt;/ol&gt;
+      ${own &amp;&amp; sampleFn &amp;&amp; !busy ? cpPrompts(c, kid, msgs.length) : &#x27;&#x27;}
       ${own ? `&lt;form class=&quot;cp-compose&quot; data-form=&quot;cp-send&quot; data-id=&quot;${c.id}&quot;&gt;
         &lt;label class=&quot;sr&quot; for=&quot;cp-input&quot;&gt;Message ${esc(c.character)}&lt;/label&gt;
-        &lt;textarea id=&quot;cp-input&quot; name=&quot;text&quot; rows=&quot;1&quot; maxlength=&quot;1500&quot; placeholder=&quot;${kid ? `Say something to ${esc(c.character)}…` : `Write to ${esc(c.character)}…`}&quot; ${sampleFn ? &#x27;&#x27; : &#x27;disabled&#x27;} enterkeyhint=&quot;send&quot;&gt;${esc(ui.cpDraft?.[c.id] || &#x27;&#x27;)}&lt;/textarea&gt;
+        &lt;textarea id=&quot;cp-input&quot; name=&quot;text&quot; rows=&quot;1&quot; maxlength=&quot;1500&quot; placeholder=&quot;${sampleFn ? (kid ? `Say something to ${esc(c.character)}…` : `Write to ${esc(c.character)}…`) : sampleReady ? &#x27;Chat needs Bookpile opened inside Claude&#x27; : &#x27;Connecting to Claude…&#x27;}&quot; ${sampleFn ? &#x27;&#x27; : &#x27;disabled&#x27;} enterkeyhint=&quot;send&quot;&gt;${esc(ui.cpDraft?.[c.id] || &#x27;&#x27;)}&lt;/textarea&gt;
         ${busy ? &#x27;&lt;button type=&quot;button&quot; class=&quot;btn ghost&quot; data-action=&quot;cp-stop&quot;&gt;Stop&lt;/button&gt;&#x27; : `&lt;button class=&quot;btn&quot; ${sampleFn ? &#x27;&#x27; : &#x27;disabled&#x27;}&gt;Send&lt;/button&gt;`}
       &lt;/form&gt;` : &#x27;&#x27;}
     &lt;/section&gt;`;
@@ -5643,6 +5678,37 @@ ${piled.length ? `&lt;section&gt;&lt;h2&gt;Most piled in this group&lt;/h2&gt;&l
       : page === &#x27;read&#x27; || page === &#x27;book&#x27; ? &#x27;&#x27; : `&lt;button class=&quot;cp-fab&quot; data-action=&quot;cp-open&quot; aria-label=&quot;${kid ? &#x27;Book friends&#x27; : &#x27;Book companions&#x27;}&quot;&gt;${icon(&#x27;companion&#x27;)}&lt;/button&gt;`;
   }
 
+  /** Starters for the chat, chosen for this character and book; ones already asked drop away. */
+  function cpPrompts(c, kid, count) {
+    const { b, title } = companionBook(c);
+    const asked = new Set(c.messages.filter((m) =&gt; m.role === &#x27;user&#x27;).map((m) =&gt; m.content));
+    const list = (kid
+      ? [
+          &#x27;What do you like doing best?&#x27;,
+          &#x27;Who is your best friend in the story?&#x27;,
+          &#x27;What was the most exciting part so far?&#x27;,
+          &#x27;What would you do if you were me?&#x27;,
+          &#x27;Tell me a joke!&#x27;,
+          &#x27;What should I read next?&#x27;,
+        ]
+      : count &lt; 2
+        ? [
+            &#x27;Tell me about yourself.&#x27;,
+            `What do you make of what&#x27;s happened so far?`,
+            &#x27;Who do you trust the most, and who the least?&#x27;,
+            `What do you wish readers understood about you?`,
+          ]
+        : [
+            &#x27;What were you thinking in that last chapter?&#x27;,
+            &quot;Is there something you haven&#x27;t told anyone?&quot;,
+            `If you could change one thing in ${b ? title : &#x27;the story&#x27;}, what would it be?`,
+            &#x27;What should I read next?&#x27;,
+            &#x27;Recap the story so far, without spoilers.&#x27;,
+          ]
+    ).filter((q) =&gt; !asked.has(q)).slice(0, 4);
+    if (!list.length) return &#x27;&#x27;;
+    return `&lt;div class=&quot;cp-prompts&quot; role=&quot;group&quot; aria-label=&quot;Suggested questions&quot;&gt;${list.map((q) =&gt; `&lt;button type=&quot;button&quot; class=&quot;chip&quot; data-action=&quot;cp-prompt&quot; data-id=&quot;${c.id}&quot; data-q=&quot;${esc(q)}&quot;&gt;${esc(q)}&lt;/button&gt;`).join(&#x27;&#x27;)}&lt;/div&gt;`;
+  }
   function chatErrorText(code) {
     return ({
       not_granted: &#x27;Claude was not allowed for this page, so the companion cannot reply. You can allow it from the page’s permissions.&#x27;,
@@ -5887,114 +5953,215 @@ ${piled.length ? `&lt;section&gt;&lt;h2&gt;Most piled in this group&lt;/h2&gt;&l
   }
 
   // ---------- the helper&#x27;s tour ----------
-  // After the first sign-in the helper shows people round: a spotlight on
-  // each part of the page, with a note from the helper. Different stops for
-  // readers, authors and young readers.
-  let tour = null; // { steps, i }
+  // At sign-in the helper shows people round: a spotlight on each part of the
+  // page, with a note from the helper. The stops follow what a new person does
+  // first: find a book, buy it, read it, find it again, then the extras.
+  // The tour can be paused at any point and picked up later, even after
+  // signing out and back in.
+  let tour = null; // { steps, i, kind, uid }
+  const TOUR_KEY = &#x27;bookpile.tour&#x27;;
   const navSel = (href) =&gt; () =&gt; (isPhone() ? document.querySelector(`body &gt; .tabbar a[href=&quot;${href}&quot;]`) : null) || document.querySelector(`header nav a[href=&quot;${href}&quot;]`) || document.querySelector(&#x27;.account-menu summary&#x27;);
+  const pick = (...sels) =&gt; () =&gt; { const el = sels.map((x) =&gt; document.querySelector(x)).find(Boolean); return el?.matches(&#x27;input&#x27;) ? el.closest(&#x27;label&#x27;) || el : el; };
+  function tourSaved(uid) {
+    try {
+      return JSON.parse(localStorage.getItem(TOUR_KEY) || &#x27;{}&#x27;)[uid] || null;
+    } catch (e) {
+      return null;
+    }
+  }
+  function tourSave(uid, value) {
+    try {
+      const all = JSON.parse(localStorage.getItem(TOUR_KEY) || &#x27;{}&#x27;);
+      if (value) all[uid] = value;
+      else delete all[uid];
+      localStorage.setItem(TOUR_KEY, JSON.stringify(all));
+    } catch (e) {
+      /* nothing kept in a private window */
+    }
+  }
   function tourSteps(kind) {
     const u = S.me();
     const name = u.name.split(&#x27; &#x27;)[0];
     const kid = S.isChild(u);
     const helper = S.canUseHelper(u);
+    let steps;
     if (kind === &#x27;parent&#x27;) {
       const child = S.childrenOf(u.id)[0];
       const cn = child ? first(child) : &#x27;your child&#x27;;
       const kb = child &amp;&amp; (S.continueReading(child.id)[0]?.book || Object.values(S.state.books).find((b) =&gt; b.published &amp;&amp; S.canSeeBook(child, b)));
       const kch = kb &amp;&amp; S.chaptersFor(child, kb.id)[0];
-      const on = (...sels) =&gt; () =&gt; { const el = sels.map((x) =&gt; document.querySelector(x)).find(Boolean); return el?.matches(&#x27;input&#x27;) ? el.closest(&#x27;label&#x27;) || el : el; };
-      return [
-        { go: &#x27;#/family&#x27;, text: `Hello ${name}! I&#x27;m your Bookpile helper. Let me show you how Bookpile works for ${child ? cn : &#x27;your family&#x27;}.` },
-        { at: navSel(&#x27;#/family&#x27;), title: &#x27;Family&#x27;, text: `Everything for your children is here: one card per child${child ? `, starting with ${cn}` : &#x27;&#x27;}.` },
-        child &amp;&amp; { at: on(&#x27;.family .kpis&#x27;, &#x27;.family article h2&#x27;), title: &#x27;What they are reading&#x27;, text: `This week&#x27;s reading for ${cn}: chapters read, their reading streak, books finished and the covers of what they opened.` },
-        child &amp;&amp; { at: on(&#x27;.family .requests&#x27;, &#x27;.family article h3&#x27;), title: &#x27;Asking for books&#x27;, text: `When ${cn} wants a book that costs more than their pocket money, the request waits here for your yes.` },
-        child &amp;&amp; { at: on(&#x27;.family input[name=allowance]&#x27;), title: &#x27;Pocket money&#x27;, text: `A monthly allowance. Books within it are bought straight away; anything more comes to you to approve.` },
-        child &amp;&amp; { at: on(&#x27;.family input[name=approveFriends]&#x27;), title: &#x27;Friends&#x27;, text: `Keep this on and you approve every new friend before ${cn} can see what they read.` },
-        child &amp;&amp; { at: on(&#x27;.family input[name=helperOn]&#x27;), title: &#x27;Book friends&#x27;, text: `Switch on an AI book friend: a character from ${cn}&#x27;s books to chat with. It is gentle, spoiler-free and asks for no personal details, and you can read every chat.` },
-        child &amp;&amp; { at: on(&#x27;.family input[name=pin]&#x27;), title: &#x27;Signing in&#x27;, text: `${cn} signs in on the Young reader tab with your email, their picture and this 4-number PIN.` },
-        child &amp;&amp; { at: on(&#x27;.family form[data-form=join-class]&#x27;), title: &#x27;School classes&#x27;, text: &quot;If a teacher gives you a class code, join here. You decide; children can&#x27;t join a class on their own.&quot; },
-        { at: on(&#x27;form[data-form=add-child]&#x27;), title: &#x27;Add a young reader&#x27;, text: &#x27;Give each child their own account. They only ever see the children\&#x27;s section.&#x27; },
-        { at: navSel(&#x27;#/kids&#x27;), go: &#x27;#/kids&#x27;, title: &quot;The children&#x27;s section&quot;, text: &quot;Every children&#x27;s book is checked by the Bookpile team before it appears. Children only see books for their age band first.&quot; },
-        kch &amp;&amp; { go: `#/read/${kch.id}`, at: on(&#x27;.family-read&#x27;), title: &#x27;Reading together&#x27;, text: `When you open one of ${cn}&#x27;s books, you can mark a chapter as read together, or record yourself reading it for ${cn} to listen to at bedtime.` },
-        { text: &#x27;That was the tour. You can take it again any time from your account menu.&#x27;, end: true },
+      steps = [
+        { part: &#x27;Welcome&#x27;, go: &#x27;#/family&#x27;, text: `Hello ${name}! I&#x27;m your Bookpile helper. Here&#x27;s how Bookpile works for ${child ? cn : &#x27;your family&#x27;}: what they see, what you decide, and how you can read together. You can pause whenever you like.` },
+        { part: &#x27;Your family&#x27;, at: navSel(&#x27;#/family&#x27;), title: &#x27;Family&#x27;, text: `Everything for your children is on this page, with a card for each child${child ? `, starting with ${cn}` : &#x27;&#x27;}.` },
+        !child &amp;&amp; { part: &#x27;Getting started&#x27;, at: pick(&#x27;form[data-form=add-child]&#x27;), title: &#x27;Add a young reader&#x27;, text: &quot;Start by giving your child their own account: their name, an age band and a 4-number PIN. They only ever see the children&#x27;s section.&quot; },
+        child &amp;&amp; { part: &#x27;Your family&#x27;, at: pick(&#x27;.family input[name=pin]&#x27;), title: &#x27;How they sign in&#x27;, text: `${cn} signs in on the Young reader tab with your email, their picture and a 4-number PIN that you set here.` },
+        child &amp;&amp; { part: &#x27;Your family&#x27;, at: pick(&#x27;.family .kpis&#x27;, &#x27;.family article h2&#x27;), title: &#x27;What they are reading&#x27;, text: `This week at a glance: chapters read, their reading streak, books finished and the covers of what they opened.` },
+        child &amp;&amp; { part: &#x27;You decide&#x27;, at: pick(&#x27;.family input[name=allowance]&#x27;), title: &#x27;Pocket money&#x27;, text: &#x27;A monthly allowance for books. Anything within it is bought straight away; anything more comes to you first.&#x27; },
+        child &amp;&amp; { part: &#x27;You decide&#x27;, at: pick(&#x27;.family .requests&#x27;, &#x27;.family article h3&#x27;), title: &#x27;Asking for books&#x27;, text: `When ${cn} asks for a book their pocket money doesn&#x27;t cover, the request waits here for your yes or no.` },
+        child &amp;&amp; { part: &#x27;You decide&#x27;, at: pick(&#x27;.family input[name=approveFriends]&#x27;), title: &#x27;New friends&#x27;, text: `Keep this on and you approve every new friend before they can see what ${cn} reads.` },
+        child &amp;&amp; { part: &#x27;You decide&#x27;, at: pick(&#x27;.family input[name=helperOn]&#x27;), title: &#x27;Book friends&#x27;, text: `An AI book friend lets ${cn} chat with a character from their books. It&#x27;s off until you switch it on. It is gentle, spoiler-free and asks for no personal details, and you can read every chat.` },
+        child &amp;&amp; { part: &#x27;You decide&#x27;, at: pick(&#x27;.family form[data-form=join-class]&#x27;), title: &#x27;School classes&#x27;, text: &quot;If a teacher gives you a class code, join here. Children can&#x27;t join a class on their own.&quot; },
+        { part: &#x27;What they see&#x27;, at: navSel(&#x27;#/kids&#x27;), go: &#x27;#/kids&#x27;, title: &quot;The children&#x27;s section&quot;, text: &quot;This is the side your children see. Every book here is checked by the Bookpile team first, and books for their age band come first.&quot; },
+        kch &amp;&amp; { part: &#x27;Reading together&#x27;, go: `#/read/${kch.id}`, at: pick(&#x27;.family-read&#x27;), title: &#x27;Reading together&#x27;, text: `When you open one of ${cn}&#x27;s books, you can mark a chapter as read together, or record yourself reading it for ${cn} to listen to at bedtime.` },
+        child &amp;&amp; { part: &#x27;Your family&#x27;, go: &#x27;#/family&#x27;, at: pick(&#x27;form[data-form=add-child]&#x27;), title: &#x27;Another child?&#x27;, text: &#x27;Add brothers and sisters here; each gets their own account and settings.&#x27; },
+        { part: &#x27;All done&#x27;, text: &#x27;That was the tour. You can take it again any time from your account menu.&#x27;, end: true },
       ];
+    } else if (S.mode() === &#x27;author&#x27;) {
+      steps = [
+        { part: &#x27;Welcome&#x27;, text: `Hello ${name}! I&#x27;m your Bookpile helper. Here&#x27;s the author side: how to publish, price and keep track of your books. You can pause whenever you like.` },
+        { part: &#x27;Your books&#x27;, at: navSel(&#x27;#/author&#x27;), go: &#x27;#/author&#x27;, title: &#x27;Your dashboard&#x27;, text: &#x27;Your books at a glance: drafts, sales, and how many readers opened each chapter.&#x27; },
+        { part: &#x27;Publishing&#x27;, at: navSel(&#x27;#/author/new&#x27;), title: &#x27;Start a new book&#x27;, text: &#x27;Add a title, cover and blurb, then upload chapters one at a time. You can schedule chapters to come out later.&#x27; },
+        { part: &#x27;Publishing&#x27;, at: navSel(&#x27;#/author/new&#x27;), title: &#x27;Setting prices&#x27;, text: &quot;Set a price for the whole book and for each chapter. Readers can buy either, and chapters they&#x27;ve bought count towards the full book.&quot; },
+        { part: &#x27;Your readers&#x27;, at: navSel(&#x27;#/inbox&#x27;), title: &#x27;Inbox&#x27;, text: &#x27;Messages from readers, book clubs inviting you to visit, and news from the Bookpile team.&#x27; },
+        { part: &#x27;Your account&#x27;, at: () =&gt; document.querySelector(&#x27;.account-menu summary&#x27;), title: &#x27;Switch to reading&#x27;, text: &#x27;Open this menu to read as yourself, edit your profile, send feedback, or take this tour again.&#x27; },
+        { part: &#x27;All done&#x27;, text: &quot;That&#x27;s it. Have fun writing!&quot;, end: true },
+      ];
+    } else {
+      const book = S.continueReading(u.id)[0]?.book || Object.values(S.state.books).find((b) =&gt; b.published &amp;&amp; S.canSeeBook(u, b) &amp;&amp; (b.section === &#x27;kids&#x27;) === kid);
+      const started = S.continueReading(u.id).length &gt; 0;
+      steps = kid
+        ? [
+            { part: &#x27;Welcome&#x27;, text: `Hi ${name}! I&#x27;m your Bookpile helper. Shall I show you how to find a book and read it? You can stop and carry on later.` },
+            { part: &#x27;Find a book&#x27;, at: navSel(&#x27;#/&#x27;), go: &#x27;#/&#x27;, title: &#x27;Home&#x27;, text: &#x27;All the books for you are here. Tap a cover to see what it is about.&#x27; },
+            book &amp;&amp; { part: &#x27;Read it&#x27;, go: `#/book/${book.id}`, at: pick(&#x27;.book-info .actions&#x27;, &#x27;main h1&#x27;), title: &#x27;A book page&#x27;, text: &#x27;Here you can read the first chapter, or ask for the book with your pocket money.&#x27; },
+            book &amp;&amp; { part: &#x27;Read it&#x27;, at: pick(&#x27;.chapters li&#x27;), title: &#x27;Reading&#x27;, text: &#x27;Tap a chapter to read it like a real book. Swipe to turn the pages, or press &quot;Read to me&quot; to listen.&#x27; },
+            book &amp;&amp; helper &amp;&amp; { part: &#x27;Read it&#x27;, at: pick(&#x27;.cp-strip&#x27;), title: &#x27;Book friends&#x27;, text: &#x27;You can chat with a character from your book here! They only know the story as far as you have read.&#x27; },
+            { part: &#x27;Your books&#x27;, at: navSel(&#x27;#/library&#x27;), title: &#x27;My books&#x27;, text: &#x27;Your books live here, with the one you are reading at the top.&#x27; },
+            { part: &#x27;Friends&#x27;, at: navSel(&#x27;#/friends&#x27;), title: &#x27;Friends&#x27;, text: &#x27;See what your friends are reading. Your grown-up says yes to new friends first.&#x27; },
+            { part: &#x27;Friends&#x27;, at: navSel(&#x27;#/inbox&#x27;), title: &#x27;Inbox&#x27;, text: &#x27;Messages from your grown-up and your friends.&#x27; },
+            { part: &#x27;All done&#x27;, text: helper ? &#x27;That was the tour. Do you want to meet a book friend now?&#x27; : &#x27;That was the tour. Happy reading!&#x27;, end: true, offer: helper },
+          ]
+        : [
+            { part: &#x27;Welcome&#x27;, text: `Hello ${name}, I&#x27;m your Bookpile helper. Here&#x27;s how it works: find a book, buy all of it or just the chapters you want, and read it here or in any app. It takes about two minutes, and you can pause whenever you like.` },
+            { part: &#x27;Find a book&#x27;, at: navSel(&#x27;#/&#x27;), go: &#x27;#/&#x27;, title: &#x27;Discover&#x27;, text: &#x27;Start here. Browse and search, filter by genre and price, and see what your friends are reading.&#x27; },
+            started &amp;&amp; { part: &#x27;Find a book&#x27;, at: pick(&#x27;.continue-card&#x27;), title: &#x27;Carry on reading&#x27;, text: &quot;Books you&#x27;ve started come first, so you can pick up where you left off in one tap.&quot; },
+            book &amp;&amp; { part: &#x27;Buy and read&#x27;, go: `#/book/${book.id}`, at: pick(&#x27;.book-info .actions&#x27;, &#x27;main h1&#x27;), title: &#x27;A book page&#x27;, text: &quot;Buy the whole book, or one chapter at a time. Chapters you&#x27;ve already paid for count towards the full book, so you never pay twice.&quot; },
+            book &amp;&amp; { part: &#x27;Buy and read&#x27;, at: pick(&#x27;.chapters li&#x27;), title: &#x27;Reading&#x27;, text: &#x27;Open a chapter to read it as a book with pages you turn. It can also read aloud to you.&#x27; },
+            book &amp;&amp; helper &amp;&amp; { part: &#x27;Buy and read&#x27;, at: pick(&#x27;.cp-strip&#x27;), title: &#x27;Talk to a character&#x27;, text: &quot;This is me too: pick a character from the book and talk to them. They only know the story as far as you&#x27;ve read.&quot; },
+            { part: &#x27;Your books&#x27;, at: navSel(&#x27;#/library&#x27;), title: &#x27;Library&#x27;, text: &#x27;Everything you buy is kept here: your shelves, what to read next, and downloads of a whole book or one chapter, as EPUB or text.&#x27; },
+            { part: &#x27;Read with friends&#x27;, at: navSel(&#x27;#/friends&#x27;), title: &#x27;Friends and groups&#x27;, text: &quot;See what friends are reading and what&#x27;s in their book piles, recommend books and run book clubs chapter by chapter.&quot; },
+            { part: &#x27;Read with friends&#x27;, at: navSel(&#x27;#/inbox&#x27;), title: &#x27;Inbox&#x27;, text: &#x27;Gifts, recommendations, new chapters from series you follow, and messages from friends.&#x27; },
+            { part: &#x27;For families&#x27;, at: navSel(&#x27;#/kids&#x27;), title: &quot;Children&#x27;s section&quot;, text: &#x27;A separate, checked side of Bookpile for young readers. Children who sign in only ever see this.&#x27; },
+            S.childrenOf(u.id).length &amp;&amp; { part: &#x27;For families&#x27;, at: navSel(&#x27;#/family&#x27;), title: &#x27;Family&#x27;, text: &#x27;Set up accounts for your children, pocket money and approvals. Sign in on the Parent tab for a tour of the family features.&#x27; },
+            { part: &#x27;Your account&#x27;, at: () =&gt; document.querySelector(&#x27;.account-menu summary&#x27;), title: &#x27;Your account&#x27;, text: &#x27;Your profile, the author side for publishing your own books, feedback, and this tour again.&#x27; },
+            { part: &#x27;All done&#x27;, text: helper ? &quot;That&#x27;s the tour. Would you like to talk to a character now?&quot; : &quot;That&#x27;s the tour. Happy reading!&quot;, end: true, offer: helper },
+          ];
     }
-    if (S.mode() === &#x27;author&#x27;)
-      return [
-        { text: `Hello ${name}! I&#x27;m your Bookpile helper. Here&#x27;s a quick look at the author side.` },
-        { at: navSel(&#x27;#/author&#x27;), go: &#x27;#/author&#x27;, title: &#x27;Your dashboard&#x27;, text: &#x27;Your books, sales, and how many readers opened each chapter.&#x27; },
-        { at: navSel(&#x27;#/author/new&#x27;), title: &#x27;New book&#x27;, text: &#x27;Upload a book chapter by chapter. Set a price for the whole book and for each chapter, add a cover, and schedule chapters for later.&#x27; },
-        { at: navSel(&#x27;#/inbox&#x27;), title: &#x27;Inbox&#x27;, text: &#x27;Messages from readers, book clubs that invite you to visit, and news from the Bookpile team.&#x27; },
-        { at: () =&gt; document.querySelector(&#x27;.account-menu summary&#x27;), title: &#x27;Switch to reading&#x27;, text: &#x27;Open this menu to read as yourself, edit your profile, or sign out.&#x27; },
-        { text: &quot;That&#x27;s it. Have fun writing!&quot;, end: true },
-      ];
-    const book = S.continueReading(u.id)[0]?.book || Object.values(S.state.books).find((b) =&gt; b.published &amp;&amp; S.canSeeBook(u, b) &amp;&amp; (b.section === &#x27;kids&#x27;) === kid);
-    const steps = kid
-      ? [
-          { text: `Hi ${name}! I&#x27;m your Bookpile helper. Shall I show you around?` },
-          { at: navSel(&#x27;#/&#x27;), go: &#x27;#/&#x27;, title: &#x27;Home&#x27;, text: &#x27;All the books for you. Tap a cover to see what it is about.&#x27; },
-          { at: navSel(&#x27;#/library&#x27;), title: &#x27;My books&#x27;, text: &#x27;Books you have, and the ones you are reading now.&#x27; },
-          { at: navSel(&#x27;#/friends&#x27;), title: &#x27;Friends&#x27;, text: &#x27;See what your friends are reading. Your grown-up says yes to new friends first.&#x27; },
-          book &amp;&amp; { go: `#/book/${book.id}`, at: () =&gt; document.querySelector(&#x27;.book-info .actions&#x27;) || document.querySelector(&#x27;main h1&#x27;), title: &#x27;A book page&#x27;, text: &#x27;Read a chapter, ask for one with your pocket money, and say how a book made you feel.&#x27; },
-          book &amp;&amp; helper &amp;&amp; { at: () =&gt; document.querySelector(&#x27;.cp-strip&#x27;), title: &#x27;Book friends&#x27;, text: &#x27;You can chat with a character from your book here! They only know the story as far as you have read.&#x27; },
-          { at: navSel(&#x27;#/inbox&#x27;), title: &#x27;Inbox&#x27;, text: &#x27;Messages from your grown-up and your friends.&#x27; },
-          { text: helper ? &#x27;That was the tour. Do you want to meet a book friend now?&#x27; : &#x27;That was the tour. Happy reading!&#x27;, end: true, offer: helper },
-        ]
-      : [
-          { text: `Hello ${name}, I&#x27;m your Bookpile helper. Can I show you round? It takes a minute.` },
-          { at: navSel(&#x27;#/&#x27;), go: &#x27;#/&#x27;, title: &#x27;Discover&#x27;, text: &#x27;Browse and search books. Filter by genre and price, or start with what friends are reading.&#x27; },
-          { at: navSel(&#x27;#/kids&#x27;), title: &quot;Children&#x27;s section&quot;, text: &quot;A separate, checked section for young readers. Children who sign in only ever see this side.&quot; },
-          { at: navSel(&#x27;#/library&#x27;), title: &#x27;Library&#x27;, text: &#x27;Your books and shelves, what to read next, and downloads: a whole book or a single chapter, as EPUB or text.&#x27; },
-          { at: navSel(&#x27;#/friends&#x27;), title: &#x27;Friends and groups&#x27;, text: &quot;See what friends are reading and what&#x27;s in their book piles, and run book clubs with chapter-by-chapter plans.&quot; },
-          book &amp;&amp; { go: `#/book/${book.id}`, at: () =&gt; document.querySelector(&#x27;.book-info .actions&#x27;) || document.querySelector(&#x27;main h1&#x27;), title: &#x27;A book page&#x27;, text: &#x27;Buy the whole book or one chapter at a time. Chapters you have already paid for count towards the full book.&#x27; },
-          book &amp;&amp; helper &amp;&amp; { at: () =&gt; document.querySelector(&#x27;.cp-strip&#x27;), title: &#x27;Talk to a character&#x27;, text: &quot;This is me as well: pick a character from the book and talk to them. They only know the story as far as you&#x27;ve read.&quot; },
-          book &amp;&amp; { at: () =&gt; document.querySelector(&#x27;.chapters li&#x27;), title: &#x27;Reading&#x27;, text: &#x27;Open a chapter to read it as a book with pages you turn. The reader can also read it aloud to you.&#x27; },
-          S.childrenOf(u.id).length &amp;&amp; { at: navSel(&#x27;#/family&#x27;), title: &#x27;Family&#x27;, text: &quot;Set pocket money, approve books and friends, and choose whether your children can chat with book friends.&quot; },
-          { at: navSel(&#x27;#/inbox&#x27;), title: &#x27;Inbox&#x27;, text: &#x27;Gifts, recommendations, new chapters from series you follow, and messages from friends.&#x27; },
-          { at: () =&gt; document.querySelector(&#x27;.account-menu summary&#x27;), title: &#x27;Your account&#x27;, text: &#x27;Your profile, switching to the author side to publish your own books, and this tour again.&#x27; },
-          { text: helper ? &quot;That&#x27;s the tour. Would you like to talk to a character now?&quot; : &quot;That&#x27;s the tour. Happy reading!&quot;, end: true, offer: helper },
-        ];
-    return steps.filter(Boolean);
+    steps = steps.filter(Boolean);
+    // every step knows its page, so a paused tour can carry on from any step
+    let page = null;
+    for (const st of steps) {
+      if (st.go) page = st.go;
+      else if (page) st.go = page;
+    }
+    return steps;
   }
-  function startTour(kind = null) {
+  /** Start the tour (at sign-in, or from the menu). A paused tour is offered back first. */
+  function startTour(kind = null, opts = {}) {
     if (!S.signedIn() || /[?&amp;]notour\b/.test(location.search)) return; // ?notour: for automated tests
     closeModal?.();
     ui.drawer = { open: false, view: &#x27;list&#x27; };
     drawHelper();
-    tour = { steps: tourSteps(kind), i: 0 };
+    const uid = S.me().id;
+    const saved = tourSaved(uid);
+    if (saved &amp;&amp; !opts.fresh) {
+      tour = { steps: tourSteps(saved.kind), i: 0, kind: saved.kind, uid, resumeAt: saved.i };
+      return showResumePrompt();
+    }
+    tour = { steps: tourSteps(kind), i: 0, kind, uid };
+    tourSave(uid, null);
     showStep();
   }
-  function endTour(offer) {
-    tour = null;
-    document.getElementById(&#x27;tour&#x27;)?.remove();
-    document.querySelectorAll(&#x27;.tour-target&#x27;).forEach((el) =&gt; el.classList.remove(&#x27;tour-target&#x27;));
-    if (offer) openHelper(pageBook());
+  function resumeTour() {
+    const uid = S.me().id;
+    const saved = tourSaved(uid);
+    if (!saved) return startTour();
+    tour = { steps: tourSteps(saved.kind), i: 0, kind: saved.kind, uid };
+    tour.i = Math.min(saved.i, tour.steps.length - 1);
+    showStep();
   }
-  function showStep() {
-    if (!tour) return;
-    const st = tour.steps[tour.i];
-    if (st.go &amp;&amp; location.hash !== st.go) {
-      location.hash = st.go; // the page renders; then we come back here
-      setTimeout(showStep, 220);
-      return;
-    }
+  function tourRoot() {
     let root = document.getElementById(&#x27;tour&#x27;);
     if (!root) {
       root = document.createElement(&#x27;div&#x27;);
       root.id = &#x27;tour&#x27;;
       document.body.appendChild(root);
     }
+    document.getElementById(&#x27;tour-pill&#x27;)?.remove();
+    return root;
+  }
+  function showResumePrompt() {
+    const n = tour.steps.length;
+    const at = Math.min(tour.resumeAt, n - 1);
+    const st = tour.steps[at];
+    const root = tourRoot();
+    root.innerHTML = `&lt;div class=&quot;tour-shade&quot;&gt;&lt;/div&gt;
+      &lt;div class=&quot;tour-card center&quot; role=&quot;dialog&quot; aria-modal=&quot;true&quot; aria-labelledby=&quot;tour-title&quot; tabindex=&quot;-1&quot;&gt;
+        &lt;div class=&quot;tour-who&quot;&gt;&lt;span class=&quot;logo&quot; aria-hidden=&quot;true&quot;&gt;&lt;svg viewBox=&quot;0 0 64 64&quot;&gt;&lt;use href=&quot;#mark&quot;/&gt;&lt;/svg&gt;&lt;/span&gt;&lt;span&gt;Your Bookpile helper&lt;/span&gt;&lt;/div&gt;
+        &lt;p class=&quot;tour-title&quot; id=&quot;tour-title&quot;&gt;Welcome back&lt;/p&gt;
+        &lt;p class=&quot;tour-text&quot;&gt;You paused the tour at step ${at + 1} of ${n}${st.title ? `, &quot;${esc(st.title)}&quot;` : &#x27;&#x27;}. Shall we carry on from there?&lt;/p&gt;
+        &lt;div class=&quot;tour-actions&quot;&gt;&lt;button class=&quot;btn ghost&quot; data-action=&quot;tour-later&quot;&gt;Not now&lt;/button&gt;&lt;button class=&quot;btn ghost&quot; data-action=&quot;tour-restart&quot;&gt;Start again&lt;/button&gt;&lt;button class=&quot;btn&quot; data-action=&quot;tour-resume&quot;&gt;Carry on&lt;/button&gt;&lt;/div&gt;
+      &lt;/div&gt;`;
+    root.querySelector(&#x27;.tour-card .btn:last-child&#x27;)?.focus();
+  }
+  /** Put the tour away for later, keeping the step. */
+  function pauseTour(quiet = false) {
+    if (!tour) return;
+    const i = tour.resumeAt ?? tour.i;
+    if (!tour.steps[i]?.end &amp;&amp; i &gt; 0) tourSave(tour.uid, { kind: tour.kind, i, at: Date.now() });
+    else if (!tour.steps[i]?.end) tourSave(tour.uid, { kind: tour.kind, i: 0, at: Date.now() });
+    tour = null;
+    document.getElementById(&#x27;tour&#x27;)?.remove();
+    document.querySelectorAll(&#x27;.tour-target&#x27;).forEach((el) =&gt; el.classList.remove(&#x27;tour-target&#x27;));
+    drawTourPill();
+    if (!quiet) toast(&#x27;Tour paused. Carry on any time from the button at the bottom of the screen or your account menu.&#x27;);
+  }
+  function endTour(offer) {
+    if (tour) tourSave(tour.uid, null);
+    tour = null;
+    document.getElementById(&#x27;tour&#x27;)?.remove();
+    document.querySelectorAll(&#x27;.tour-target&#x27;).forEach((el) =&gt; el.classList.remove(&#x27;tour-target&#x27;));
+    drawTourPill();
+    if (offer) openHelper(pageBook());
+  }
+  /** While a tour is paused, a small reminder to carry on. */
+  function drawTourPill() {
+    document.getElementById(&#x27;tour-pill&#x27;)?.remove();
+    if (tour || !S.signedIn()) return;
+    const saved = tourSaved(S.me().id);
+    if (!saved) return;
+    const n = tourSteps(saved.kind).length;
+    const pill = document.createElement(&#x27;div&#x27;);
+    pill.id = &#x27;tour-pill&#x27;;
+    pill.innerHTML = `&lt;button class=&quot;tour-pill-go&quot; data-action=&quot;tour-resume&quot;&gt;&lt;span class=&quot;logo&quot; aria-hidden=&quot;true&quot;&gt;&lt;svg viewBox=&quot;0 0 64 64&quot;&gt;&lt;use href=&quot;#mark&quot;/&gt;&lt;/svg&gt;&lt;/span&gt;&lt;span&gt;Resume the tour &lt;small&gt;step ${Math.min(saved.i, n - 1) + 1} of ${n}&lt;/small&gt;&lt;/span&gt;&lt;/button&gt;&lt;button class=&quot;tour-pill-x&quot; data-action=&quot;tour-forget&quot; aria-label=&quot;Stop the tour for good&quot;&gt;✕&lt;/button&gt;`;
+    document.body.appendChild(pill);
+  }
+  function showStep() {
+    if (!tour) return;
+    delete tour.resumeAt;
+    const st = tour.steps[tour.i];
+    if (st.go &amp;&amp; location.hash !== st.go) {
+      location.hash = st.go; // the page renders; then we come back here
+      setTimeout(showStep, 220);
+      return;
+    }
+    const root = tourRoot();
     document.querySelectorAll(&#x27;.tour-target&#x27;).forEach((el) =&gt; el.classList.remove(&#x27;tour-target&#x27;));
     const el = st.at?.();
     const n = tour.steps.length;
+    const kid = S.isChild(S.me());
     root.innerHTML = `&lt;div class=&quot;tour-shade${el ? &#x27; clear&#x27; : &#x27;&#x27;}&quot;&gt;&lt;/div&gt;&lt;div class=&quot;tour-ring&quot; hidden&gt;&lt;/div&gt;
       &lt;div class=&quot;tour-card&quot; role=&quot;dialog&quot; aria-modal=&quot;true&quot; aria-labelledby=&quot;tour-title&quot; tabindex=&quot;-1&quot;&gt;
-        &lt;div class=&quot;tour-who&quot;&gt;&lt;span class=&quot;logo&quot; aria-hidden=&quot;true&quot;&gt;&lt;svg viewBox=&quot;0 0 64 64&quot;&gt;&lt;use href=&quot;#mark&quot;/&gt;&lt;/svg&gt;&lt;/span&gt;&lt;span&gt;Your Bookpile helper&lt;/span&gt;&lt;span class=&quot;muted small&quot;&gt;${tour.i + 1} of ${n}&lt;/span&gt;&lt;/div&gt;
+        &lt;div class=&quot;tour-who&quot;&gt;&lt;span class=&quot;logo&quot; aria-hidden=&quot;true&quot;&gt;&lt;svg viewBox=&quot;0 0 64 64&quot;&gt;&lt;use href=&quot;#mark&quot;/&gt;&lt;/svg&gt;&lt;/span&gt;&lt;span&gt;${st.part &amp;&amp; tour.i ? esc(st.part) : &#x27;Your Bookpile helper&#x27;}&lt;/span&gt;&lt;span class=&quot;muted small&quot;&gt;${tour.i + 1} of ${n}&lt;/span&gt;&lt;/div&gt;
+        &lt;div class=&quot;tour-progress&quot; aria-hidden=&quot;true&quot;&gt;&lt;span style=&quot;width:${Math.round(((tour.i + 1) / n) * 100)}%&quot;&gt;&lt;/span&gt;&lt;/div&gt;
         ${st.title ? `&lt;p class=&quot;tour-title&quot; id=&quot;tour-title&quot;&gt;${esc(st.title)}&lt;/p&gt;` : `&lt;p class=&quot;sr&quot; id=&quot;tour-title&quot;&gt;Bookpile tour&lt;/p&gt;`}
         &lt;p class=&quot;tour-text&quot;&gt;${esc(st.text)}&lt;/p&gt;
         &lt;div class=&quot;tour-actions&quot;&gt;
-          ${st.end ? (st.offer ? `&lt;button class=&quot;btn&quot; data-action=&quot;tour-end&quot; data-offer=&quot;1&quot;&gt;${S.isChild(S.me()) ? &#x27;Yes please&#x27; : &#x27;Talk to a character&#x27;}&lt;/button&gt;&lt;button class=&quot;btn ghost&quot; data-action=&quot;tour-end&quot;&gt;Not now&lt;/button&gt;` : &#x27;&lt;button class=&quot;btn&quot; data-action=&quot;tour-end&quot;&gt;Done&lt;/button&gt;&#x27;)
-          : `${tour.i ? &#x27;&lt;button class=&quot;btn ghost&quot; data-action=&quot;tour-step&quot; data-dir=&quot;-1&quot;&gt;Back&lt;/button&gt;&#x27; : &#x27;&lt;button class=&quot;btn ghost&quot; data-action=&quot;tour-end&quot;&gt;Skip the tour&lt;/button&gt;&#x27;}&lt;button class=&quot;btn&quot; data-action=&quot;tour-step&quot; data-dir=&quot;1&quot;&gt;${tour.i ? &#x27;Next&#x27; : &#x27;Show me&#x27;}&lt;/button&gt;`}
+          ${st.end
+            ? (st.offer ? `&lt;button class=&quot;btn ghost&quot; data-action=&quot;tour-end&quot;&gt;Not now&lt;/button&gt;&lt;button class=&quot;btn&quot; data-action=&quot;tour-end&quot; data-offer=&quot;1&quot;&gt;${kid ? &#x27;Yes please&#x27; : &#x27;Talk to a character&#x27;}&lt;/button&gt;` : &#x27;&lt;button class=&quot;btn&quot; data-action=&quot;tour-end&quot;&gt;Done&lt;/button&gt;&#x27;)
+            : tour.i === 0
+              ? `&lt;button class=&quot;btn ghost small tour-skip&quot; data-action=&quot;tour-end&quot;&gt;Skip the tour&lt;/button&gt;&lt;button class=&quot;btn ghost&quot; data-action=&quot;tour-pause&quot;&gt;Later&lt;/button&gt;&lt;button class=&quot;btn&quot; data-action=&quot;tour-step&quot; data-dir=&quot;1&quot;&gt;Show me&lt;/button&gt;`
+              : `&lt;button class=&quot;btn ghost small tour-skip&quot; data-action=&quot;tour-pause&quot;&gt;Pause&lt;/button&gt;&lt;button class=&quot;btn ghost&quot; data-action=&quot;tour-step&quot; data-dir=&quot;-1&quot;&gt;Back&lt;/button&gt;&lt;button class=&quot;btn&quot; data-action=&quot;tour-step&quot; data-dir=&quot;1&quot;&gt;${tour.i === n - 2 ? &#x27;Finish&#x27; : &#x27;Next&#x27;}&lt;/button&gt;`}
         &lt;/div&gt;
       &lt;/div&gt;`;
     if (el) {
@@ -6007,10 +6174,12 @@ ${piled.length ? `&lt;section&gt;&lt;h2&gt;Most piled in this group&lt;/h2&gt;&l
   function placeTour() {
     const root = document.getElementById(&#x27;tour&#x27;);
     if (!root || !tour) return;
+    if (tour.resumeAt !== undefined) return;
     const st = tour.steps[tour.i];
     const el = st.at?.();
     const card = root.querySelector(&#x27;.tour-card&#x27;);
     const ring = root.querySelector(&#x27;.tour-ring&#x27;);
+    if (!card || !ring) return; // the welcome-back card is centred and has no spotlight
     if (!el) {
       ring.hidden = true;
       card.classList.add(&#x27;center&#x27;);
@@ -6739,8 +6908,16 @@ ${piled.length ? `&lt;section&gt;&lt;h2&gt;Most piled in this group&lt;/h2&gt;&l
     &#x27;fb-done&#x27;: (d) =&gt; fbToggleDone(d),
     tour: (d) =&gt; {
       document.querySelectorAll(&#x27;.account-menu[open]&#x27;).forEach((m) =&gt; m.removeAttribute(&#x27;open&#x27;));
-      startTour(d.kind || null);
+      startTour(d.kind || null, { fresh: true });
     },
+    &#x27;tour-pause&#x27;: () =&gt; pauseTour(),
+    &#x27;tour-later&#x27;: () =&gt; pauseTour(true) || drawTourPill(),
+    &#x27;tour-restart&#x27;: () =&gt; { tourSave(S.me().id, null); startTour(tour?.kind || null, { fresh: true }); },
+    &#x27;tour-resume&#x27;: () =&gt; {
+      document.querySelectorAll(&#x27;.account-menu[open]&#x27;).forEach((m) =&gt; m.removeAttribute(&#x27;open&#x27;));
+      resumeTour();
+    },
+    &#x27;tour-forget&#x27;: () =&gt; { tourSave(S.me().id, null); drawTourPill(); },
     &#x27;tour-step&#x27;: (d) =&gt; {
       tour.i = Math.max(0, Math.min(tour.steps.length - 1, tour.i + Number(d.dir)));
       showStep();
@@ -6792,6 +6969,7 @@ ${piled.length ? `&lt;section&gt;&lt;h2&gt;Most piled in this group&lt;/h2&gt;&l
       render();
     },
     &#x27;cp-hello&#x27;: (d) =&gt; companionReply(d.id, HELLO, true),
+    &#x27;cp-prompt&#x27;: (d) =&gt; companionReply(d.id, d.q),
     &#x27;cp-stop&#x27;: () =&gt; chat.ctl?.abort(),
     &#x27;cp-reset&#x27;: (d) =&gt; confirmModal(&#x27;Start the conversation again?&#x27;, &#x27;The messages so far will be cleared.&#x27;, &#x27;Start again&#x27;, () =&gt; { S.resetCompanion(d.id); chat.error = &#x27;&#x27;; }),
     &#x27;cp-delete&#x27;: (d) =&gt; confirmModal(`Remove ${S.companion(d.id).character}?`, &#x27;The conversation will be deleted.&#x27;, &#x27;Remove&#x27;, () =&gt; {
@@ -7058,7 +7236,8 @@ ${piled.length ? `&lt;section&gt;&lt;h2&gt;Most piled in this group&lt;/h2&gt;&l
 
   document.addEventListener(&#x27;keydown&#x27;, (e) =&gt; {
     if (tour) {
-      if (e.key === &#x27;Escape&#x27;) { e.preventDefault(); endTour(false); }
+      if (e.key === &#x27;Escape&#x27;) { e.preventDefault(); pauseTour(); return; }
+      if (tour.resumeAt !== undefined) return;
       if (e.key === &#x27;ArrowRight&#x27; &amp;&amp; !tour.steps[tour.i].end) { e.preventDefault(); actions[&#x27;tour-step&#x27;]({ dir: 1 }); }
       if (e.key === &#x27;ArrowLeft&#x27; &amp;&amp; tour.i) { e.preventDefault(); actions[&#x27;tour-step&#x27;]({ dir: -1 }); }
       return;

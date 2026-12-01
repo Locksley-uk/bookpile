@@ -40,6 +40,8 @@ swap = """<script>
 })();
 </script>""" % json.dumps(pics).replace('</', '<\\/')
 page = page.replace('<body>', '<body>\n' + swap, 1)
+# inside the frame there is no Claude runtime of its own: borrow the outer page's
+page = page.replace('<head>', '<head>\n  <script>try { if (!window.claude && window.parent !== window && window.parent.claude) window.claude = window.parent.claude; } catch (e) {}</script>', 1)
 # links like #/library must stay inside the frame, not resolve against the wrapper page
 page = page.replace('<head>', '<head>\n  <base href="about:srcdoc">', 1)
 
