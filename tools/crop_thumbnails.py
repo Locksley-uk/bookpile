@@ -23,6 +23,9 @@ SIZE = 200  # output width and height in pixels
 ICON_X = [(73, 187), (203, 318), (333, 448), (465, 579), (599, 713), (733, 847), (865, 979), (995, 1109), (1124, 1236), (1248, 1360)]
 ICON_Y = [(15, 127), (169, 281), (321, 433), (474, 586), (629, 744)]
 LAYOUT = {
+    "K": ("kids-readers.webp",
+          [(45, 148), (166, 269), (287, 391), (410, 513), (531, 635), (653, 756), (774, 877), (896, 999), (1018, 1122), (1140, 1243), (1261, 1363)],
+          [(40, 144), (160, 264), (275, 379), (389, 493), (505, 609), (621, 725)]),
     "P": ("portraits.webp", ICON_X, ICON_Y),
     "G": ("genre-icons.webp", ICON_X, ICON_Y),
     # The photo sheet's lower rows are squashed into ovals; each crop is
@@ -60,7 +63,7 @@ def main():
         out.paste(crop, (0, 0), mask)
         folder = ROOT / "img" / t["kind"]
         folder.mkdir(parents=True, exist_ok=True)
-        out.save(folder / f"{t['id']}.webp", quality=82, method=6)
+        out.save(folder / f"{t['id']}.webp", quality=82, method=4)
         counts[t["kind"]] = counts.get(t["kind"], 0) + 1
     print(", ".join(f"{n} {k}" for k, n in counts.items()))
 

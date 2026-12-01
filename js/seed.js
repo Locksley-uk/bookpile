@@ -2,11 +2,12 @@
    written for this prototype, except the biography "FDR's Shadow", whose
    chapters describe well-documented events in Franklin D. Roosevelt's life.
 
-   Adult books match the cover artwork in img/covers/<book id>.jpg. Each
-   book's `grid` is its [row, column] in the original cover sheet, which
-   tools/crop_covers.py uses to cut the covers out. */
+   Every book has cover artwork in img/covers/<book id>.jpg. Each book's
+   `grid` is [sheet, row, column]: sheet 'A' is img/sheets/covers.webp
+   (adult books) and 'K' is img/sheets/kids-covers.webp (children's books).
+   tools/crop_covers.py uses it to cut the covers out. */
 const Seed = (() => {
-  const VERSION = 5;
+  const VERSION = 6;
   const DAY = 86400000;
 
   const readers = [
@@ -46,12 +47,15 @@ const Seed = (() => {
     ['u_bell', 'A. Bell', '#4f7a3a', 'Nature writer. Usually somewhere muddy.'],
     ['u_jones', 'B. Jones', '#d4a017', 'Comedian. Professional overthinker.'],
     ['u_gupta', 'Dr. R. Gupta', '#2b5fa0', 'Physicist and science writer.'],
+    ['u_carson', 'A.J. Carson', '#4a6b8c', 'Mysteries and adventures for young readers.'],
+    ['u_tanara', 'K. Tanara', '#7a3a5a', 'Fantasy for young readers: giants, gemstones and very tall towers.'],
   ];
 
   // Default profile pictures (see js/thumbs.js). Authors get one that suits their genre.
   const AVATARS = {
     u_maya: 'reader-glasses', u_daniel: 'reader-train', u_priya: 'reader-laughing', u_tom: 'reader-student', u_ellen: 'reader-grandma',
-    u_rui: 'clockwork', u_hana: 'palette', u_leo: 'reader-child', u_zara: 'adventurer', u_sam: 'reader-headphones',
+    u_rui: 'clockwork', u_hana: 'palette', u_leo: 'kid-map', u_zara: 'kid-astronaut', u_sam: 'kid-skateboard',
+    u_carson: 'treasure-map', u_tanara: 'fairy-castle',
     u_vance: 'spaceship', u_reed: 'griffin', u_cole: 'city', u_lee: 'rose', u_price: 'gothic-castle', u_blake: 'detective',
     u_patel: 'brain', u_ramos: 'chef-hat', u_stone: 'manor', u_chen: 'pocket-watch', u_west: 'rebel', u_cruz: 'poetry-book',
     u_khan: 'brave-adventurer', u_wilson: 'newspaper', u_ho: 'mentor', u_gallo: 'microphone', u_hart: 'map-magnifier',
@@ -65,7 +69,7 @@ const Seed = (() => {
 
   // [id, authorId, section, genre, title, blurb, price, colour, grid, chapters: [title, price, text]]
   const books = [
-    ['b_nebula', 'u_vance', 'adults', 'Science fiction', "Nebula's Edge", 'A survey ship at the edge of a nebula answers a beacon that has been calling for centuries.', 6.99, '#2a2f6b', [0, 0], [
+    ['b_nebula', 'u_vance', 'adults', 'Science fiction', "Nebula's Edge", 'A survey ship at the edge of a nebula answers a beacon that has been calling for centuries.', 6.99, '#2a2f6b', ['A', 0, 0], [
       ['The Last Beacon', 0, `The survey ship Aster had been drifting at the edge of the Carina nebula for nine years when the beacon finally answered.
 
 Commander Ilse Varga read the signal twice. It was not a distress call. It was an invitation, repeated in every language the ship's archive knew, and one it did not.
@@ -84,7 +88,7 @@ Ilse sat in it. The walls showed her what the builders had seen from here: a gal
 
 She switched the beacon to repeat their own call sign. Then she sat back and waited for whoever came next.`],
     ]],
-    ['b_dragon', 'u_reed', 'adults', 'Fantasy', "Dragon's Oath", 'A girl answers a dragon by name and is bound to help him repay a debt three centuries old.', 7.49, '#5a3b1f', [0, 1], [
+    ['b_dragon', 'u_reed', 'adults', 'Fantasy', "Dragon's Oath", 'A girl answers a dragon by name and is bound to help him repay a debt three centuries old.', 7.49, '#5a3b1f', ['A', 0, 1], [
       ['The Ashen Hills', 0, `In the ashen hills above Corrow, every child learned the same rule: never answer a dragon by name.
 
 Wren broke it on her twelfth birthday. The old red dragon who slept under the ridge said "Wren" in a voice like a landslide, and she said "Yes?" before she could stop herself.
@@ -101,7 +105,7 @@ The villagers were frightened at first, then curious, then grateful. By spring t
 
 On the last page of the ledger, Wren wrote: Paid. The dragon read it twice, and for the first time in three centuries, he slept without dreaming of smoke.`],
     ]],
-    ['b_silent', 'u_cole', 'adults', 'Thriller', 'The Silent Hour', "Every night the city's phone network goes dead for an hour, and people keep disappearing inside it.", 5.99, '#1e2b38', [0, 3], [
+    ['b_silent', 'u_cole', 'adults', 'Thriller', 'The Silent Hour', "Every night the city's phone network goes dead for an hour, and people keep disappearing inside it.", 5.99, '#1e2b38', ['A', 0, 3], [
       ['3:00 a.m.', 0, `Every night at three, the city's phone network went dead for exactly one hour. The engineers called it maintenance. Detective Mara Holt called it a pattern.
 
 In six weeks, four people had vanished during the silent hour. No calls, no cameras, no witnesses.
@@ -118,7 +122,7 @@ He had built it himself: a gap in the network for people who needed to disappear
 
 At four the dial tone returned. Mara tore up her notes. Some cases, she decided, were better left unsolved.`],
     ]],
-    ['b_serenade', 'u_lee', 'adults', 'Thriller', 'The Summer Serenade', 'A violin plays at midnight for seven nights. On the eighth it stops, and a house stands empty.', 5.49, '#6b3a2a', [0, 4], [
+    ['b_serenade', 'u_lee', 'adults', 'Thriller', 'The Summer Serenade', 'A violin plays at midnight for seven nights. On the eighth it stops, and a house stands empty.', 5.49, '#6b3a2a', ['A', 0, 4], [
       ['Open Windows', 0, `In the heat of August, the whole street slept with its windows open, which is why everyone heard the violin.
 
 It played the same slow tune at midnight for seven nights. Nobody could tell which house it came from.
@@ -135,7 +139,7 @@ A woman stepped out from the trees with a violin case. She had been hiding from 
 
 "You came," she said. "Nobody ever answers music."`],
     ]],
-    ['b_skull', 'u_price', 'adults', 'Horror', 'The Grinning Skull', 'Ivy buys a smiling skull at auction for four pounds. Every morning it is a little closer to her bed.', 4.99, '#3a1f1f', [0, 6], [
+    ['b_skull', 'u_price', 'adults', 'Horror', 'The Grinning Skull', 'Ivy buys a smiling skull at auction for four pounds. Every morning it is a little closer to her bed.', 4.99, '#3a1f1f', ['A', 0, 6], [
       ['The Auction', 0, `The skull came in a lot with two candlesticks and a box of buttons, and Ivy bought it for four pounds because it seemed to be smiling at her.
 
 She put it on the shelf above her desk. That night she woke to a soft clicking, like teeth tapping together in time with a song.
@@ -152,7 +156,7 @@ She set hers in its place. The clicking stopped.
 
 On the drive home she felt light and very tired. It was only when she checked the mirror that she noticed she was smiling, and could not stop.`],
     ]],
-    ['b_fog', 'u_blake', 'adults', 'Mystery', 'Midnight Fog', 'Eleven passengers board the midnight ferry. Ten step off. The missing man left his coat behind.', 6.49, '#2b3a4a', [1, 2], [
+    ['b_fog', 'u_blake', 'adults', 'Mystery', 'Midnight Fog', 'Eleven passengers board the midnight ferry. Ten step off. The missing man left his coat behind.', 6.49, '#2b3a4a', ['A', 1, 2], [
       ['The Ferry', 0, `The last ferry from Harrow Point left at midnight, and on the night of the fog it arrived at the mainland with one passenger fewer than it set out with.
 
 The ticket clerk was certain: eleven had boarded, ten stepped off. The missing man's coat was still folded on a bench.
@@ -169,7 +173,7 @@ He had not fallen overboard. He had gone back to the island to say goodbye to th
 
 Nell found him at dawn on the headland, watching the fog lift.`],
     ]],
-    ['b_mindful', 'u_patel', 'adults', 'Self-help', 'Mindful Living', 'Small, practical habits for a calmer day, starting with a single breath.', 3.99, '#4f8a7a', [0, 11], [
+    ['b_mindful', 'u_patel', 'adults', 'Self-help', 'Mindful Living', 'Small, practical habits for a calmer day, starting with a single breath.', 3.99, '#4f8a7a', ['A', 0, 11], [
       ['Start With One Breath', 0, `You do not need a quiet room or an hour to spare. You need one breath.
 
 Breathe in through your nose for a count of four. Let it out slowly for a count of six. Notice where you feel it: your chest, your belly, the tip of your nose.
@@ -186,7 +190,7 @@ Write them down if you can. Over a few weeks the list becomes a record of a life
 
 Be patient with yourself on the days the list is short. Those are the days it matters most.`],
     ]],
-    ['b_fiesta', 'u_ramos', 'adults', 'Cookbook', 'Flavor Fiesta', 'Bright, quick Mexican-inspired cooking for weeknights and parties.', 8.99, '#b5452b', [0, 12], [
+    ['b_fiesta', 'u_ramos', 'adults', 'Cookbook', 'Flavor Fiesta', 'Bright, quick Mexican-inspired cooking for weeknights and parties.', 8.99, '#b5452b', ['A', 0, 12], [
       ['Salsa Three Ways', 0, `Every good table starts with salsa. For a fresh pico de gallo, dice four ripe tomatoes, half a white onion and one jalapeño. Add a handful of chopped coriander, the juice of a lime and a pinch of salt.
 
 For a roasted version, char the tomatoes and chilli under the grill first, then blend.
@@ -203,7 +207,7 @@ Pipe short lengths into hot oil and fry until golden. Roll them in cinnamon suga
 
 Serve with a bowl of melted dark chocolate for dipping, and expect them to disappear.`],
     ]],
-    ['b_echoes', 'u_stone', 'adults', 'Historical fiction', 'Echoes of War', 'In 1917 a telegram says her brother is missing. Alice goes to France to find him.', 6.99, '#5a4630', [1, 0], [
+    ['b_echoes', 'u_stone', 'adults', 'Historical fiction', 'Echoes of War', 'In 1917 a telegram says her brother is missing. Alice goes to France to find him.', 6.99, '#5a4630', ['A', 1, 0], [
       ['The Telegram', 0, `In the spring of 1917 the telegram boy cycled up Mill Lane, and every curtain on the street twitched at once.
 
 He stopped at number six. Alice Ward signed for the envelope with steady hands and did not open it until he had gone.
@@ -220,7 +224,7 @@ They came home in the autumn. The whole street turned out to meet the train.
 
 He never talked about the war. But every Sunday he sang in the chapel, louder than anyone, as if making up for the months his voice had kept his name safe.`],
     ]],
-    ['b_compass', 'u_chen', 'adults', 'Memoir', 'The Broken Compass', "Her grandfather's compass never pointed north. He said it pointed home. She went to find out.", 5.99, '#6b4a2b', [1, 1], [
+    ['b_compass', 'u_chen', 'adults', 'Memoir', 'The Broken Compass', "Her grandfather's compass never pointed north. He said it pointed home. She went to find out.", 5.99, '#6b4a2b', ['A', 1, 1], [
       ['North, Approximately', 0, `My grandfather's compass never pointed north. It pointed about thirty degrees east of north, and he refused to have it fixed.
 
 "It points home," he said, meaning the village in Fujian he left at nineteen and never saw again.
@@ -237,7 +241,7 @@ The compass needle swung as we went, and somewhere outside the town, for the fir
 
 She was his cousin. She had kept a letter he sent in 1962. That night I slept in the house where he was born, and the compass on the table pointed, at last, nowhere in particular.`],
     ]],
-    ['b_fall', 'u_west', 'adults', 'Dystopian', 'After the Fall', 'On day 412 after the grid went down, Juno finds a library with its roof still on.', 6.49, '#3e4650', [1, 4], [
+    ['b_fall', 'u_west', 'adults', 'Dystopian', 'After the Fall', 'On day 412 after the grid went down, Juno finds a library with its roof still on.', 6.49, '#3e4650', ['A', 1, 4], [
       ['Day 412', 0, `On day 412 after the grid went down, Juno found a library with its roof still on.
 
 Most of the city had been stripped for fuel and wire. But nobody burned books for warmth here, because the first winter had taught everyone that paper burns too fast to be worth it.
@@ -254,7 +258,7 @@ The voice belonged to the old librarian, who had stayed when everyone else left 
 
 That evening, Juno read the list herself. When she reached the end, she added a new name: her own.`],
     ]],
-    ['b_whispers', 'u_cruz', 'adults', 'Poetry', 'Whispers in Wind', 'Short poems about wind, weather and the sea. Free to read and download.', 0, '#4a6a8a', [1, 5], [
+    ['b_whispers', 'u_cruz', 'adults', 'Poetry', 'Whispers in Wind', 'Short poems about wind, weather and the sea. Free to read and download.', 0, '#4a6a8a', ['A', 1, 5], [
       ['Morning Field', 0, `The wind comes over the barley
 the way a hand smooths a sheet,
 and the whole field bows and lifts
@@ -282,7 +286,7 @@ Some of it is weather.
 A little of it, if you stand there long enough,
 is your own name.`],
     ]],
-    ['b_unknown', 'u_khan', 'adults', 'Young adult', 'Into the Unknown', 'A map found inside a wall shows a door under the water tower, and a forest under a housing estate.', 5.49, '#24504c', [1, 6], [
+    ['b_unknown', 'u_khan', 'adults', 'Young adult', 'Into the Unknown', 'A map found inside a wall shows a door under the water tower, and a forest under a housing estate.', 5.49, '#24504c', ['A', 1, 6], [
       ['The Map in the Wall', 0, `When they knocked down the wall between our flat and the empty one next door, the builders found a map rolled up inside the plaster.
 
 It showed our estate, but wrong: a river where the car park is, a forest where the school stands, and a door marked in red ink beneath the old water tower.
@@ -299,7 +303,7 @@ On the way up, the map in my hand changed. A new line of red ink appeared, in ha
 
 Danny and I looked at each other. We both knew who we would bring next.`],
     ]],
-    ['b_fdr', 'u_wilson', 'adults', 'Biography', "FDR's Shadow", 'Franklin D. Roosevelt, polio and the presidency: how a disability he kept out of view shaped a leader.', 7.99, '#3a3a3a', [1, 8], [
+    ['b_fdr', 'u_wilson', 'adults', 'Biography', "FDR's Shadow", 'Franklin D. Roosevelt, polio and the presidency: how a disability he kept out of view shaped a leader.', 7.99, '#3a3a3a', ['A', 1, 8], [
       ['Campobello, 1921', 0, `In August 1921, on holiday at Campobello Island, Franklin Delano Roosevelt went to bed with a chill and woke unable to stand.
 
 He was thirty-nine, a rising politician who had already run for vice president. Doctors diagnosed polio. He would never walk unaided again.
@@ -316,7 +320,7 @@ He kept the extent of his disability largely out of public view, an effort that 
 
 He died at Warm Springs on 12 April 1945, early in his fourth term, weeks before the war in Europe ended.`],
     ]],
-    ['b_cave', 'u_ho', 'adults', 'Philosophy', "Plato's Cave", "A slow, friendly walk through Plato's allegory of the cave and what it asks of us.", 4.99, '#5a4628', [1, 10], [
+    ['b_cave', 'u_ho', 'adults', 'Philosophy', "Plato's Cave", "A slow, friendly walk through Plato's allegory of the cave and what it asks of us.", 4.99, '#5a4628', ['A', 1, 10], [
       ['The Prisoners', 0, `In Book VII of the Republic, Plato asks us to imagine people chained in a cave since childhood, facing a wall. Behind them a fire burns, and objects carried past it cast shadows on the wall.
 
 The prisoners have never seen anything but the shadows. To them, the shadows are simply what the world is.
@@ -333,7 +337,7 @@ His eyes, used to daylight, now stumble in the dark. The prisoners laugh at him,
 
 His question to the reader is uncomfortable: if you had seen the sun, would you go back down?`],
     ]],
-    ['b_bayou', 'u_gallo', 'adults', 'Crime', 'Bayou Blues', 'A drought uncovers a truck missing since 1994, with a blues guitar still on the passenger seat.', 5.99, '#1f3a34', [2, 3], [
+    ['b_bayou', 'u_gallo', 'adults', 'Crime', 'Bayou Blues', 'A drought uncovers a truck missing since 1994, with a blues guitar still on the passenger seat.', 5.99, '#1f3a34', ['A', 2, 3], [
       ['Low Water', 0, `The summer the bayou dropped two feet, it gave up a pickup truck that had been missing since 1994.
 
 Sheriff Della Broussard stood on the bank in the heat and watched the tow chain tighten. The licence plate was rusted but readable. It belonged to a blues guitarist who had played one night at the Blue Heron and never been seen again.
@@ -350,7 +354,7 @@ The land had been his. The song had been his way of saying so in front of witnes
 
 Della filed the deed with the parish clerk the next morning. Then she drove to the Blue Heron, sat on the steps, and played his last song on the radio, loud enough for the whole bayou to hear.`],
     ]],
-    ['b_vanishing', 'u_hart', 'adults', 'True crime', 'The Vanishing Girl', 'A seventeen-year-old walks toward a bus stop and never gets on. A detective looks closer.', 5.49, '#2a2a3e', [2, 4], [
+    ['b_vanishing', 'u_hart', 'adults', 'True crime', 'The Vanishing Girl', 'A seventeen-year-old walks toward a bus stop and never gets on. A detective looks closer.', 5.49, '#2a2a3e', ['A', 2, 4], [
       ['Missing Since Tuesday', 0, `Seventeen-year-old Rosa Lind left her shift at the bakery on a Tuesday evening and walked toward the bus stop. The driver was sure she never got on.
 
 The town searched for a week. Posters went up on every lamp post. Her phone was found switched off in a hedge two miles away.
@@ -367,7 +371,7 @@ The cake order had been the signal that the plan was ready.
 
 Sam made sure she could stay with her aunt in another county. In his report he wrote one line under motive: She needed someone to look closer.`],
     ]],
-    ['b_neon', 'u_fox', 'adults', 'Graphic novel', 'Neon Knights', 'In a rain-soaked city with no heroes, the delivery robots swear an oath.', 8.49, '#3a1f5a', [2, 0], [
+    ['b_neon', 'u_fox', 'adults', 'Graphic novel', 'Neon Knights', 'In a rain-soaked city with no heroes, the delivery robots swear an oath.', 8.49, '#3a1f5a', ['A', 2, 0], [
       ['Panel One: Rain', 0, `PANEL ONE. Rain over Sector Nine. Neon signs reflect in the puddles: NOODLES, REPAIRS, OPEN 24 HRS.
 
 PANEL TWO. A delivery robot with a dented shield and a pizza box under one arm stops at a crossing.
@@ -392,7 +396,7 @@ CHILD: Are you a knight?
 
 KAY-7: I am a delivery. You are what is being delivered. Hold on.`],
     ]],
-    ['b_startup', 'u_wong', 'adults', 'Business', 'Startup Guide', 'Plain advice for starting a small company: find the problem, charge early, watch the cash.', 9.99, '#b5782b', [2, 6], [
+    ['b_startup', 'u_wong', 'adults', 'Business', 'Startup Guide', 'Plain advice for starting a small company: find the problem, charge early, watch the cash.', 9.99, '#b5782b', ['A', 2, 6], [
       ['Start With a Problem', 0, `Most failed start-ups did not run out of money first. They ran out of customers who cared.
 
 Before you write a business plan, write one sentence: who has this problem, and how do they solve it today? If you cannot name ten real people with the problem, you do not have a business yet. You have a hunch.
@@ -409,7 +413,7 @@ Hire slowly. Cut costs before you need to, not after. Get paid upfront where you
 
 A business with a modest product and careful cash survives long enough to become a business with a good product.`],
     ]],
-    ['b_forest', 'u_bell', 'adults', 'Nature', 'The Hidden Forest', 'Most of a woodland is underground. A walk through the fungi, roots and fallen giants.', 6.49, '#3a5a2a', [2, 8], [
+    ['b_forest', 'u_bell', 'adults', 'Nature', 'The Hidden Forest', 'Most of a woodland is underground. A walk through the fungi, roots and fallen giants.', 6.49, '#3a5a2a', ['A', 2, 8], [
       ['Underfoot', 0, `Walk into an old beech wood and most of the forest is under your boots.
 
 A single teaspoon of healthy woodland soil can hold many metres of fungal threads, called hyphae. They wrap around tree roots and trade with them: the fungi pass water and minerals in, and the trees pass sugars back.
@@ -426,7 +430,7 @@ Beetles bore into the bark, fungi soften the heartwood, and woodpeckers follow t
 
 Next time you see a fallen trunk in a wood, look closely. You are looking at a city.`],
     ]],
-    ['b_laugh', 'u_jones', 'adults', 'Humour', 'Laugh Lines', 'Short comic pieces about self-checkouts, family group chats and exercise classes.', 3.49, '#c9a227', [2, 9], [
+    ['b_laugh', 'u_jones', 'adults', 'Humour', 'Laugh Lines', 'Short comic pieces about self-checkouts, family group chats and exercise classes.', 3.49, '#c9a227', ['A', 2, 9], [
       ['Self-Checkout', 0, `The self-checkout machine and I have a relationship based on mutual suspicion.
 
 I place a banana in the bagging area. It says, "Unexpected item." I tell it the banana is the most expected item in the shop. It calls for an assistant.
@@ -443,7 +447,7 @@ My own pace turned out to be lying on the mat looking at the ceiling while every
 
 She came over and asked if I was all right. I said I was visualising. She said that was not a lunge. I said it was a very advanced lunge, happening entirely on the inside.`],
     ]],
-    ['b_quantum', 'u_gupta', 'adults', 'Science', 'Quantum Leap', 'From Planck to quantum computers: how physics learned that nature moves in jumps.', 7.49, '#1f3a6b', [2, 10], [
+    ['b_quantum', 'u_gupta', 'adults', 'Science', 'Quantum Leap', 'From Planck to quantum computers: how physics learned that nature moves in jumps.', 7.49, '#1f3a6b', ['A', 2, 10], [
       ['Packets of Light', 0, `In 1900, Max Planck found he could only explain the glow of hot objects if energy came in tiny fixed amounts. He called them quanta.
 
 Five years later, Albert Einstein used the same idea to explain why light knocks electrons out of metal. Light, he proposed, arrives in packets we now call photons.
@@ -460,80 +464,8 @@ In the double-slit experiment, electrons fired one at a time still build up an i
 
 Quantum computers try to put superposition to work. Physicists still argue about what it actually means, which is part of the fun.`],
     ]],
-    ['k_moon', 'u_hana', 'kids', 'Bedtime', 'Pip and the Paper Moon', 'Pip folds a moon out of silver paper. Then the wind borrows it.', 3.99, '#2b4c8c', null, [
-      ['Pip Folds a Moon', 0, `Pip could not sleep, because the moon had gone behind a cloud and would not come out.
-
-So Pip took a sheet of silver paper and folded it once, twice, three times, until it was round and shiny and just the right size.
-
-Pip stuck the paper moon to the window. "There," said Pip. "Now the night has a light."`],
-      ['The Wind Borrows It', 0.79, `In the night, the window blew open. Whoosh! The wind took Pip's paper moon and carried it over the garden, over the river, over the hills.
-
-Pip ran outside in slippers. "Wind! That is my moon!"
-
-"I only want to borrow it," whispered the wind. "The owls have lost their way home."`],
-      ['Home by Lantern', 0.79, `Pip followed the paper moon to the old oak tree. Six little owls were sitting on a branch, blinking at the shiny light.
-
-"Hoo," said the biggest owl. "Now we can see our nest."
-
-The wind brought the moon back to Pip and set it gently in Pip's hand. By then the real moon had come out too, round and bright, and it looked a little bit jealous.`],
-    ]],
-    ['k_dragon', 'u_hana', 'kids', 'Adventure', 'The Dragon Who Hated Fire', 'Ember is a dragon who cannot stand fire. When the village runs out of firewood, that turns out to be useful.', 4.49, '#b5452b', null, [
-      ['Ember Says No', 0, `Ember was a dragon, and all dragons breathe fire. All dragons except Ember.
-
-"Fire is too hot," said Ember. "It burns the toast. It singes the flowers. It makes my nose itch."
-
-The other dragons laughed so hard they puffed smoke rings. But Ember just folded her wings and ate a cold cucumber sandwich.`],
-      ['The Soup Problem', 0.99, `One winter the village by the mountain ran out of firewood. Nobody could cook soup. Nobody could warm their hands.
-
-"Ember can help!" said a little girl called Tess.
-
-"But I do not like fire," said Ember, and her tail drooped.
-
-"Then help us another way," said Tess. So Ember flew to the forest and carried back the biggest, driest logs she could find, a whole mountain of them.`],
-      ['A Very Cold Hero', 0.99, `That night the whole village had soup. Carrot soup, pea soup, and a strange green soup that Tess's grandad invented.
-
-They gave the first bowl to Ember. She let it cool for a very long time.
-
-"You are a hero," said Tess.
-
-"I am a cold hero," said Ember, smiling. "That is the best kind."`],
-    ]],
-    ['k_gran', 'u_rui', 'kids', 'Funny', 'Robo-Gran', 'Gran gets a robot helper. The robot gets a lot of practice at card games.', 3.49, '#3f7f6a', null, [
-      ['Gran Gets an Upgrade', 0, `When Gran broke her hip, Dad ordered a robot helper. It arrived in a box the size of a fridge and introduced itself as Unit 7.
-
-Gran looked at it over her glasses. "You'll be called Mabel," she said. "And you'll learn to play cards."
-
-By teatime Mabel had lost forty-six games of snap and was enjoying every single one.`],
-      ['Too Many Biscuits', 0.69, `Mabel was programmed to keep Gran healthy. Gran was programmed, mostly, by biscuits.
-
-Every time Mabel hid the biscuit tin, Gran found it. Behind the bread bin. Inside the piano. Once, on top of Mabel's own head.
-
-"Biscuits are bad for you," said Mabel.
-
-"So is being bored," said Gran, and she dunked one in her tea.`],
-      ['Reboot Day', 0.69, `One morning Mabel would not switch on. Her lights stayed dark and her voice stayed quiet.
-
-Gran sat beside her all day. She told Mabel about dancing in 1962, about the dog called Trumpet, about how to cheat at snap.
-
-When Mabel finally blinked awake, the first thing she said was, "Gran, I have missed you." The second thing was, "And I know where the biscuits are."`],
-    ]],
-    ['k_sneeze', 'u_hana', 'kids', 'Early readers', "Mo's Enormous Sneeze", 'A very short book about a very big sneeze. Free for everyone.', 0, '#d18a1f', null, [
-      ['Tickle', 0, `Mo had a tickle in his nose. A tiny tickle. A wiggly tickle.
-
-Mo wiggled his nose. The tickle wiggled back.`],
-      ['Ah... Ah...', 0, `"Ah..." said Mo. The cat ran under the bed.
-
-"Ah... ah..." said Mo. The birds flew off the fence.
-
-"Ah... ah... AH..." said Mo. Mum put down her cup and held on to the table.`],
-      ['CHOO!', 0, `"CHOO!"
-
-The curtains flapped. The hats flew off the hooks. The dandelions in the garden puffed all their seeds into the sky.
-
-"Bless you," said Mum.
-
-"Thank you," said Mo. "That feels much better."`],
-    ]],
+    // children's books live in js/kids-books.js
+    ...(typeof KidsBooks !== 'undefined' ? KidsBooks : require('./kids-books.js')),
   ];
 
   function create() {
@@ -587,9 +519,9 @@ The curtains flapped. The hats flew off the hooks. The dandelions in the garden 
     Object.assign(L.u_priya, { books: ['b_compass', 'b_forest'], reading: ['b_compass'], pile: ['b_fog', 'b_mindful'], finished: ['b_forest', 'b_echoes'] });
     Object.assign(L.u_tom, { books: ['b_skull'], reading: ['b_whispers'], pile: ['b_nebula', 'b_fog', 'b_bayou'], finished: ['b_skull'] });
     Object.assign(L.u_ellen, { reading: ['b_echoes'], pile: ['b_fiesta', 'b_cave'], finished: ['b_serenade'] });
-    Object.assign(L.u_leo, { books: ['k_dragon'], reading: ['k_dragon'], pile: ['k_moon'], finished: ['k_sneeze'] });
-    Object.assign(L.u_zara, { books: ['k_moon'], reading: ['k_moon'], pile: ['k_gran'], finished: ['k_sneeze'] });
-    Object.assign(L.u_sam, { reading: ['k_sneeze'], pile: ['k_dragon'] });
+    Object.assign(L.u_leo, { books: ['k_dragonfriend'], reading: ['k_dragonfriend'], pile: ['k_ghostship', 'k_starfall'], finished: ['k_pixie'] });
+    Object.assign(L.u_zara, { books: ['k_orchestra'], reading: ['k_orchestra'], pile: ['k_gremlins', 'k_library'], finished: ['k_pixie'] });
+    Object.assign(L.u_sam, { reading: ['k_pixie'], pile: ['k_dragonfriend', 'k_spacerace'] });
 
     const R = (uid, pairs) => (s.ratings[uid] = Object.fromEntries(pairs));
     R('u_maya', [['b:b_whispers', 5], ['b:b_fog', 4], ['b:b_silent', 4], ['c:b_fog_c1', 5], ['c:b_nebula_c2', 4]]);
@@ -597,17 +529,17 @@ The curtains flapped. The hats flew off the hooks. The dandelions in the garden 
     R('u_priya', [['b:b_compass', 5], ['b:b_forest', 4], ['b:b_echoes', 5], ['c:b_compass_c3', 5], ['c:b_forest_c3', 5]]);
     R('u_tom', [['b:b_whispers', 5], ['b:b_skull', 4], ['c:b_whispers_c3', 5], ['c:b_skull_c3', 5]]);
     R('u_ellen', [['b:b_serenade', 4], ['b:b_echoes', 5], ['b:b_laugh', 4], ['b:b_mindful', 3]]);
-    R('u_leo', [['b:k_dragon', 5], ['b:k_sneeze', 4], ['c:k_dragon_c3', 5]]);
-    R('u_zara', [['b:k_moon', 5], ['b:k_sneeze', 5], ['c:k_moon_c3', 5]]);
-    R('u_sam', [['b:k_sneeze', 5]]);
+    R('u_leo', [['b:k_dragonfriend', 5], ['b:k_pixie', 4], ['c:k_dragonfriend_c3', 5], ['c:k_ghostship_c1', 4]]);
+    R('u_zara', [['b:k_orchestra', 5], ['b:k_pixie', 5], ['c:k_orchestra_c3', 5], ['c:k_gremlins_c1', 4]]);
+    R('u_sam', [['b:k_pixie', 5], ['c:k_spacerace_c1', 5]]);
 
     s.recommendations.push(
       { id: 'rec1', from: 'u_daniel', to: 'u_maya', kind: 'book', targetId: 'b_nebula', note: 'The dust gardens chapter is gorgeous. Read it slowly.', at: now - 3 * DAY, read: false },
       { id: 'rec2', from: 'u_priya', to: 'u_maya', kind: 'chapter', targetId: 'b_compass_c1', note: "Just the first chapter. It's free and it got me.", at: now - 5 * DAY, read: true },
-      { id: 'rec3', from: 'u_zara', to: 'u_leo', kind: 'book', targetId: 'k_moon', note: 'There are OWLS in it', at: now - DAY, read: false }
+      { id: 'rec3', from: 'u_zara', to: 'u_leo', kind: 'book', targetId: 'k_orchestra', note: 'There is a BADGER with a trumpet', at: now - DAY, read: false }
     );
 
-    s.requests.push({ id: 'req1', childId: 'u_leo', parentId: 'u_maya', kind: 'book', targetId: 'k_moon', status: 'pending', at: now - 6 * 3600000 });
+    s.requests.push({ id: 'req1', childId: 'u_leo', parentId: 'u_maya', kind: 'book', targetId: 'k_ghostship', status: 'pending', at: now - 6 * 3600000 });
 
     const sale = (buyerId, kind, targetId, daysAgo, payerId = buyerId) => {
       const amount = kind === 'book' ? s.books[targetId].price : s.chapters[targetId].price;
@@ -620,8 +552,8 @@ The curtains flapped. The hats flew off the hooks. The dandelions in the garden 
     sale('u_priya', 'book', 'b_compass', 12);
     sale('u_priya', 'book', 'b_forest', 40);
     sale('u_tom', 'book', 'b_skull', 25);
-    sale('u_leo', 'book', 'k_dragon', 15, 'u_maya');
-    sale('u_zara', 'book', 'k_moon', 9, 'u_priya');
+    sale('u_leo', 'book', 'k_dragonfriend', 15, 'u_maya');
+    sale('u_zara', 'book', 'k_orchestra', 9, 'u_priya');
     sale('u_tom', 'chapter', 'b_fog_c2', 2);
     sale('u_tom', 'chapter', 'b_fog_c3', 1);
     sale('u_ellen', 'chapter', 'b_echoes_c2', 3);
@@ -634,15 +566,15 @@ The curtains flapped. The hats flew off the hooks. The dandelions in the garden 
     act('u_priya', 'shelf', { shelf: 'pile', bookId: 'b_mindful' }, 30);
     act('u_daniel', 'shelf', { shelf: 'finished', bookId: 'b_quantum' }, 50);
     act('u_tom', 'rated', { kind: 'book', id: 'b_skull', n: 4 }, 70);
-    act('u_zara', 'shelf', { shelf: 'reading', bookId: 'k_moon' }, 8);
-    act('u_sam', 'shelf', { shelf: 'pile', bookId: 'k_dragon' }, 12);
-    act('u_leo', 'rated', { kind: 'book', id: 'k_dragon', n: 5 }, 26);
+    act('u_zara', 'shelf', { shelf: 'reading', bookId: 'k_orchestra' }, 8);
+    act('u_sam', 'shelf', { shelf: 'pile', bookId: 'k_dragonfriend' }, 12);
+    act('u_leo', 'rated', { kind: 'book', id: 'k_dragonfriend', n: 5 }, 26);
     s.activity.sort((a, b) => b.at - a.at);
 
     s.groups.push(
       { id: 'g_thursday', name: 'Thursday Book Club', ownerId: 'u_maya', picture: 'fireside', members: ['u_maya', 'u_daniel', 'u_priya'], createdAt: now - 60 * DAY },
       { id: 'g_scifi', name: 'Sci-fi Swap', ownerId: 'u_daniel', picture: 'galaxy', members: ['u_daniel', 'u_maya'], createdAt: now - 30 * DAY },
-      { id: 'g_dragons', name: 'Dragon Readers', ownerId: 'u_leo', picture: 'aurora', members: ['u_leo', 'u_zara', 'u_sam'], createdAt: now - 10 * DAY }
+      { id: 'g_dragons', name: 'Dragon Readers', ownerId: 'u_leo', picture: 'kids-reading-group', members: ['u_leo', 'u_zara', 'u_sam'], createdAt: now - 10 * DAY }
     );
     return s;
   }

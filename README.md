@@ -67,7 +67,7 @@ Adults can browse the children's section from the **Children's** tab.
 Each adult book shows the cover image at `img/covers/<book id>.jpg`, for example `img/covers/b_fog.jpg`. Until that file exists, the site draws a plain coloured cover with the title instead. The covers come from one sheet of 65 covers, `img/sheets/covers.webp` (5 rows by 13 columns). Each book's position on the sheet is its `grid` value in `js/seed.js`. To cut them out (needs Python with Pillow):
 
 ```bash
-python3 tools/crop_covers.py img/sheets/covers.webp
+python3 tools/crop_covers.py
 ```
 
 The four children's books keep their drawn covers.

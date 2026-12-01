@@ -376,7 +376,11 @@ const Store = (() => {
     return u.id;
   }
   /** Profile pictures this person may choose; young readers get a child-friendly set. */
-  const avatarChoices = (u) => Thumbs.avatars.filter((a) => !isChild(u) || a.kids);
+  const avatarChoices = (u) => {
+    const list = Thumbs.avatars.filter((a) => (isChild(u) ? a.kids : !a.childOnly));
+    // young readers see the children's portraits first
+    return isChild(u) ? [...list.filter((a) => a.childOnly), ...list.filter((a) => !a.childOnly)] : list;
+  };
   function updateProfile({ name, bio, avatar }) {
     const u = me();
     if (avatar !== undefined) {

@@ -2,8 +2,71 @@
    tools/crop_thumbnails.py. Each entry is [id, label, sheet, row, column],
    and avatars also say whether they are offered to young readers. */
 const Thumbs = (() => {
-  // Sheets: P = portraits.webp, G = genre-icons.webp, S = photos.png
+  // Sheets: K = kids-readers.webp, P = portraits.webp, G = genre-icons.webp, S = photos.png
   const avatars = [
+    // young readers (kids-readers.webp); only offered to children's accounts
+    ['kid-reader-glasses', 'Reading with glasses', 'K', 0, 0, true, true],
+    ['kid-headphones', 'Headphones', 'K', 0, 1, true, true],
+    ['kid-galaxy', 'Galaxy kid', 'K', 0, 2, true, true],
+    ['kid-astronaut', 'Young astronaut', 'K', 0, 3, true, true],
+    ['kid-cap', 'Cap', 'K', 0, 4, true, true],
+    ['kid-colourful-top', 'Colourful top', 'K', 0, 5, true, true],
+    ['kid-stripes', 'Stripy top', 'K', 0, 6, true, true],
+    ['kid-painter', 'Painter', 'K', 0, 7, true, true],
+    ['kid-photographer', 'Photographer', 'K', 0, 8, true, true],
+    ['kid-sketch', 'Pencil sketch', 'K', 0, 9, true, true],
+    ['kid-artist', 'Artist', 'K', 0, 10, true, true],
+    ['kid-camera', 'Camera', 'K', 1, 0, true, true],
+    ['kid-skateboard', 'Skateboarder', 'K', 1, 1, true, true],
+    ['kid-skater', 'Skater with helmet', 'K', 1, 2, true, true],
+    ['kid-scientist', 'Scientist', 'K', 1, 3, true, true],
+    ['kid-map', 'Explorer with a map', 'K', 1, 4, true, true],
+    ['kid-brushes', 'Paintbrushes', 'K', 1, 5, true, true],
+    ['kid-knight', 'Little knight', 'K', 1, 6, true, true],
+    ['kid-mermaid', 'Mermaid', 'K', 1, 7, true, true],
+    ['kid-superhero', 'Superhero', 'K', 1, 8, true, true],
+    ['kid-fairy', 'Fairy', 'K', 1, 9, true, true],
+    ['kid-magician', 'Magician', 'K', 1, 10, true, true],
+    ['kid-footballer', 'Footballer', 'K', 2, 0, true, true],
+    ['kid-basketball', 'Basketball', 'K', 2, 1, true, true],
+    ['kid-basketball-2', 'Basketball player', 'K', 2, 2, true, true],
+    ['kid-ballet', 'Ballet dancer', 'K', 2, 3, true, true],
+    ['kid-karate', 'Karate', 'K', 2, 4, true, true],
+    ['kid-clarinet', 'Musician', 'K', 2, 5, true, true],
+    ['kid-hiker', 'Hiker', 'K', 2, 6, true, true],
+    ['kid-violin', 'Violinist', 'K', 2, 7, true, true],
+    ['kid-drummer', 'Drummer', 'K', 2, 8, true, true],
+    ['kid-violin-2', 'Violin player', 'K', 2, 9, true, true],
+    ['kid-guitar', 'Guitarist', 'K', 2, 10, true, true],
+    ['kid-cat-violin', 'Violin and cat', 'K', 3, 0, true, true],
+    ['kid-cat', 'Cat cuddle', 'K', 3, 1, true, true],
+    ['kid-dog', 'Dog walker', 'K', 3, 2, true, true],
+    ['kid-hamster', 'Hamster', 'K', 3, 3, true, true],
+    ['kid-pet', 'Pet friend', 'K', 3, 4, true, true],
+    ['kid-fishbowl', 'Goldfish', 'K', 3, 5, true, true],
+    ['kid-bird', 'Bird friend', 'K', 3, 6, true, true],
+    ['kid-robot', 'Robot builder', 'K', 3, 7, true, true],
+    ['kid-dinosaur', 'Dinosaur fan', 'K', 3, 8, true, true],
+    ['kid-dinosaur-2', 'Dinosaur friend', 'K', 3, 9, true, true],
+    ['kid-doll', 'Doll', 'K', 3, 10, true, true],
+    ['kid-chef', 'Chef', 'K', 4, 0, true, true],
+    ['kid-baker', 'Baker', 'K', 4, 1, true, true],
+    ['kid-cookies', 'Cookies', 'K', 4, 2, true, true],
+    ['kid-gardener', 'Gardener', 'K', 4, 3, true, true],
+    ['kid-planter', 'Planter', 'K', 4, 4, true, true],
+    ['kid-watering', 'Watering can', 'K', 4, 5, true, true],
+    ['kid-watering-2', 'Little gardener', 'K', 4, 6, true, true],
+    ['kid-recycler', 'Recycler', 'K', 4, 7, true, true],
+    ['kid-experiment', 'Experiment', 'K', 4, 8, true, true],
+    ['kid-globe', 'Globe', 'K', 4, 9, true, true],
+    ['kid-scroll', 'Treasure scroll', 'K', 4, 10, true, true],
+    ['kid-globe-2', 'World explorer', 'K', 5, 0, true, true],
+    ['kid-microscope', 'Microscope', 'K', 5, 1, true, true],
+    ['kid-microscope-2', 'Young scientist', 'K', 5, 2, true, true],
+    ['kid-calculator', 'Calculator', 'K', 5, 3, true, true],
+    ['kid-abacus', 'Abacus', 'K', 5, 4, true, true],
+    ['kid-thinking', 'Thinking', 'K', 5, 9, true, true],
+    ['kid-thinking-2', 'Big thinker', 'K', 5, 10, true, true],
     // readers (portraits sheet, row 1)
     ['reader-glasses', 'Reader with glasses', 'P', 0, 0, false],
     ['reader-cap', 'Reader in a cap', 'P', 0, 1, false],
@@ -68,7 +131,7 @@ const Thumbs = (() => {
     ['newspaper', 'Newspaper', 'G', 3, 6, false],
     ['microphone', 'Microphone', 'G', 3, 7, false],
     ['camera', 'Camera', 'G', 3, 9, false],
-  ].map(([id, label, sheet, row, col, kids]) => ({ id, label, sheet, row, col, kids, src: `img/avatars/${id}.webp` }));
+  ].map(([id, label, sheet, row, col, kids, childOnly = false]) => ({ id, label, sheet, row, col, kids, childOnly, src: `img/avatars/${id}.webp` }));
 
   // Badges earned from activity; `test` gets the person's stats from Store.
   const badges = [
@@ -93,7 +156,9 @@ const Thumbs = (() => {
     ['beach', 'Beach', 4, 5], ['storm', 'Storm', 5, 2], ['snow-forest', 'Snowy forest', 5, 5],
     ['dome', 'Dome', 6, 2], ['pier', 'Sunset pier', 6, 3], ['world-map', 'World map', 7, 0],
     ['underwater', 'Underwater', 7, 1], ['candle', 'Candle', 7, 3], ['misty-forest', 'Misty forest', 7, 4],
-  ].map(([id, label, row, col]) => ({ id, label, sheet: 'S', row, col, src: `img/groups/${id}.webp` }));
+    ['kids-reading-group', 'Reading together', 5, 6, 'K'], ['kids-friends', 'Best friends', 5, 5, 'K'],
+    ['kids-drawing', 'Drawing together', 5, 7, 'K'], ['kids-pair', 'Study buddies', 5, 8, 'K'],
+  ].map(([id, label, row, col, sheet = 'S']) => ({ id, label, sheet, row, col, src: `img/groups/${id}.webp` }));
 
   const avatar = (id) => avatars.find((a) => a.id === id);
   const groupPicture = (id) => groupPictures.find((g) => g.id === id);

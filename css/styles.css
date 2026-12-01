@@ -400,3 +400,8 @@ label.radio input { width: auto; }
 .badges.locked img { filter: grayscale(1); opacity: 0.45; }
 .badges-next ul { margin-top: 10px; }
 .cols > div > section { margin-bottom: 28px; }
+
+/* Children's covers are landscape picture-book covers. */
+.cover.kids-cover { aspect-ratio: 4 / 3; }
+.cover.kids-cover.lg { width: 300px; }
+@media (max-width: 640px) { .cover.kids-cover.lg { width: 220px; } }

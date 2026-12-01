@@ -8,6 +8,7 @@ const os = require('node:os');
 const mem = {};
 global.localStorage = { getItem: (k) => mem[k] ?? null, setItem: (k, v) => (mem[k] = String(v)), removeItem: (k) => delete mem[k] };
 global.Thumbs = require('../js/thumbs.js');
+global.KidsBooks = require('../js/kids-books.js');
 global.Seed = require('../js/seed.js');
 const Store = require('../js/store.js');
 const Epub = require('../js/epub.js');
@@ -39,19 +40,19 @@ test('adults and children cannot be friends, except the parent link to view', ()
 
 test('a child purchase becomes a request the parent approves', () => {
   fresh('u_leo');
-  assert.strictEqual(Store.purchase('book', 'k_gran'), 'requested');
-  assert.strictEqual(Store.ownsBook('u_leo', 'k_gran'), false);
-  assert.strictEqual(Store.purchase('book', 'k_gran'), 'already-requested');
-  const req = Store.requestsBy('u_leo').find((r) => r.targetId === 'k_gran');
+  assert.strictEqual(Store.purchase('book', 'k_gremlins'), 'requested');
+  assert.strictEqual(Store.ownsBook('u_leo', 'k_gremlins'), false);
+  assert.strictEqual(Store.purchase('book', 'k_gremlins'), 'already-requested');
+  const req = Store.requestsBy('u_leo').find((r) => r.targetId === 'k_gremlins');
   assert.throws(() => Store.resolveRequest(req.id, true)); // child cannot approve
   Store.switchUser('u_daniel');
   assert.throws(() => Store.resolveRequest(req.id, true)); // not the parent
   Store.switchUser('u_maya');
   Store.resolveRequest(req.id, true);
-  assert.strictEqual(Store.ownsBook('u_leo', 'k_gran'), true);
-  assert.strictEqual(Store.ownsBook('u_maya', 'k_gran'), false);
+  assert.strictEqual(Store.ownsBook('u_leo', 'k_gremlins'), true);
+  assert.strictEqual(Store.ownsBook('u_maya', 'k_gremlins'), false);
   const sale = Store.state.sales.at(-1);
-  assert.deepStrictEqual([sale.buyerId, sale.payerId, sale.amount], ['u_leo', 'u_maya', 3.49]);
+  assert.deepStrictEqual([sale.buyerId, sale.payerId, sale.amount], ['u_leo', 'u_maya', 3.99]);
 });
 
 test('buying a chapter grants only that chapter; buying the book grants all', () => {
@@ -83,10 +84,10 @@ test('recommendations only go to allowed people', () => {
   assert.strictEqual(Store.recommend(['u_daniel', 'u_zara', 'u_ellen'], 'book', 'b_fog', 'hi'), 1);
   assert.strictEqual(Store.inbox('u_daniel')[0].targetId, 'b_fog');
   // adult can send a kids book to own child, not to other children
-  assert.strictEqual(Store.recommend(['u_leo', 'u_zara'], 'book', 'k_gran', ''), 1);
+  assert.strictEqual(Store.recommend(['u_leo', 'u_zara'], 'book', 'k_gremlins', ''), 1);
   assert.throws(() => Store.recommend(['u_leo'], 'book', 'b_fog', ''));
   Store.switchUser('u_leo');
-  assert.strictEqual(Store.recommend(['u_zara', 'u_maya'], 'chapter', 'k_moon_c1', 'owls'), 1);
+  assert.strictEqual(Store.recommend(['u_zara', 'u_maya'], 'chapter', 'k_orchestra_c1', 'badger'), 1);
 });
 
 test('friend requests, groups and shelves', () => {
@@ -160,7 +161,10 @@ test('profile pictures: young readers can only pick child-friendly ones', () => 
   assert.throws(() => Store.updateProfile({ avatar: 'vampire' }));
   Store.updateProfile({ avatar: 'dragon' });
   assert.strictEqual(Store.me().avatar, 'dragon');
+  assert.ok(choices[0].childOnly, 'children see the children\'s portraits first');
   Store.switchUser('u_maya');
+  assert.ok(Store.avatarChoices(Store.me()).every((a) => !a.childOnly));
+  assert.throws(() => Store.updateProfile({ avatar: 'kid-mermaid' }));
   Store.updateProfile({ avatar: 'vampire' });
   assert.strictEqual(Store.me().avatar, 'vampire');
   assert.throws(() => Store.updateProfile({ avatar: 'not-a-picture' }));
@@ -189,4 +193,11 @@ test('group pictures', () => {
   assert.throws(() => Store.setGroupPicture(gid, 'nope'));
   Store.switchUser('u_tom');
   assert.throws(() => Store.setGroupPicture(gid, 'galaxy'));
+});
+
+test('every book has a cover and the children\'s section has 25 books', () => {
+  fresh();
+  const books = Object.values(Store.state.books);
+  assert.strictEqual(books.filter((b) => b.section === 'kids').length, 25);
+  assert.ok(books.every((b) => b.image && b.chapterIds.length === 3));
 });
